@@ -44,8 +44,7 @@ class AlarmActivity : ComponentActivity() {
         val uri = if (!soundUriStr.isNullOrEmpty()) {
             Uri.parse(soundUriStr)
         } else {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         }
 
         ringtone = RingtoneManager.getRingtone(this, uri)?.apply {

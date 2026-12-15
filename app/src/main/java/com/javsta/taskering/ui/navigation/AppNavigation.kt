@@ -1,6 +1,9 @@
 package com.javsta.taskering.ui.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Settings
@@ -34,6 +37,7 @@ fun MainAppScaffold(
     var initializedCalendars by remember { mutableStateOf(false) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar {
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -58,7 +62,11 @@ fun MainAppScaffold(
         NavHost(
             navController = navController,
             startDestination = BottomNavItem.Tasks.route,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
+                .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
             composable(BottomNavItem.Tasks.route) {
                 TasksScreen(

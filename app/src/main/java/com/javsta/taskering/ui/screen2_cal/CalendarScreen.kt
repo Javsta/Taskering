@@ -1,6 +1,7 @@
 package com.javsta.taskering.ui.screen2_cal
 
 import android.Manifest
+import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
@@ -30,9 +31,16 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import java.time.*
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 data class DeviceCalendarInfo(val id: Long, val name: String, val color: Int)
-data class DeviceEvent(val id: Long, val title: String, val startMillis: Long, val color: Int)
+data class DeviceEvent(
+    val id: Long,
+    val title: String,
+    val startMillis: Long,
+    val isAllDay: Boolean,
+    val color: Int
+)
 
 @Composable
 fun CalendarScreen(
@@ -64,13 +72,15 @@ fun CalendarScreen(
     val daysInMonth = (1..currentMonth.lengthOfMonth()).map { currentMonth.atDay(it) }
     val weekHeaders = listOf("LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM")
 
-    // Días del mes actual que tienen al menos un evento
-    val daysWithEvents = remember(currentMonth, hasPermission, selectedCalendarIds.toList()) {
-        if (hasPermission) fetchDaysWithEventsInMonth(context, currentMonth, selectedCalendarIds) else emptySet()
+    // Estado explícito para forzar recomposición cada vez que cambia la lista de calendarios seleccionados
+    val activeIds = selectedCalendarIds.toSet()
+
+    val daysWithEvents = remember(currentMonth, hasPermission, activeIds) {
+        if (hasPermission) fetchDaysWithEventsInMonth(context, currentMonth, activeIds) else emptySet()
     }
 
-    val events = remember(selectedDate, hasPermission, selectedCalendarIds.toList()) {
-        if (hasPermission) readDeviceCalendarEvents(context, selectedDate, selectedCalendarIds) else emptyList()
+    val events = remember(selectedDate, hasPermission, activeIds) {
+        if (hasPermission) readDeviceCalendarEvents(context, selectedDate, activeIds) else emptyList()
     }
 
     Column(
@@ -79,25 +89,23 @@ fun CalendarScreen(
             .background(MaterialTheme.colorScheme.background)
             .padding(16.dp)
     ) {
-        // Fila superior con mes/año y botón para volver al día actual si se seleccionó otro día
+        // Encabezado con mes/año y botón de volver a hoy SIEMPRE visible
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy")).uppercase(),
+                text = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "ES"))).uppercase(),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
-            if (selectedDate != today) {
-                IconButton(onClick = { selectedDate = today }) {
-                    Icon(
-                        imageVector = Icons.Default.Today,
-                        contentDescription = "Volver a hoy",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
+            IconButton(onClick = { selectedDate = LocalDate.now() }) {
+                Icon(
+                    imageVector = Icons.Default.Today,
+                    contentDescription = "Ir a hoy",
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -182,11 +190,15 @@ fun CalendarScreen(
             Text("No hay eventos registrados.", color = Color.Gray)
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(events) { event ->
-                    val timeStr = Instant.ofEpochMilli(event.startMillis)
-                        .atZone(ZoneId.systemDefault())
-                        .toLocalTime()
-                        .format(DateTimeFormatter.ofPattern("HH:mm"))
+                items(events, key = { "${it.id}_${it.startMillis}" }) { event ->
+                    val timeStr = if (event.isAllDay) {
+                        "Todo el día"
+                    } else {
+                        Instant.ofEpochMilli(event.startMillis)
+                            .atZone(ZoneId.systemDefault())
+                            .toLocalTime()
+                            .format(DateTimeFormatter.ofPattern("HH:mm"))
+                    }
                     val eventColor = if (event.color != 0) Color(event.color) else MaterialTheme.colorScheme.primary
 
                     Card(
@@ -231,37 +243,6 @@ fun CalendarScreen(
     }
 }
 
-fun fetchDaysWithEventsInMonth(
-    context: Context,
-    yearMonth: YearMonth,
-    allowedCalendarIds: List<Long>
-): Set<Int> {
-    if (allowedCalendarIds.isEmpty()) return emptySet()
-    val startMillis = yearMonth.atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    val endMillis = yearMonth.plusMonths(1).atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    val daysSet = mutableSetOf<Int>()
-
-    val idsPlaceholder = allowedCalendarIds.joinToString(",")
-    val selection = "${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} < ? AND ${CalendarContract.Events.CALENDAR_ID} IN ($idsPlaceholder)"
-
-    context.contentResolver.query(
-        CalendarContract.Events.CONTENT_URI,
-        arrayOf(CalendarContract.Events.DTSTART),
-        selection,
-        arrayOf(startMillis.toString(), endMillis.toString()),
-        null
-    )?.use { cursor ->
-        while (cursor.moveToNext()) {
-            val dtStart = cursor.getLong(0)
-            val eventDate = Instant.ofEpochMilli(dtStart).atZone(ZoneId.systemDefault()).toLocalDate()
-            if (YearMonth.from(eventDate) == yearMonth) {
-                daysSet.add(eventDate.dayOfMonth)
-            }
-        }
-    }
-    return daysSet
-}
-
 fun fetchAvailableCalendars(context: Context): List<DeviceCalendarInfo> {
     val calendars = mutableListOf<DeviceCalendarInfo>()
     if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
@@ -292,36 +273,111 @@ fun fetchAvailableCalendars(context: Context): List<DeviceCalendarInfo> {
     return calendars
 }
 
-fun readDeviceCalendarEvents(context: Context, date: LocalDate, allowedCalendarIds: List<Long>): List<DeviceEvent> {
-    if (allowedCalendarIds.isEmpty()) return emptyList()
-    val startMillis = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    val endMillis = date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    val list = mutableListOf<DeviceEvent>()
+fun fetchDaysWithEventsInMonth(
+    context: Context,
+    yearMonth: YearMonth,
+    allowedCalendarIds: Set<Long>
+): Set<Int> {
+    if (allowedCalendarIds.isEmpty()) return emptySet()
 
-    val idsPlaceholder = allowedCalendarIds.joinToString(",")
-    val selection = "${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} < ? AND ${CalendarContract.Events.CALENDAR_ID} IN ($idsPlaceholder)"
+    // Ampliamos 1 día antes y después para capturar eventos de todo el día almacenados en UTC
+    val queryStart = yearMonth.atDay(1).minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val queryEnd = yearMonth.plusMonths(1).atDay(1).plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
+    ContentUris.appendId(builder, queryStart)
+    ContentUris.appendId(builder, queryEnd)
+
+    val daysSet = mutableSetOf<Int>()
+    val projection = arrayOf(
+        CalendarContract.Instances.BEGIN,
+        CalendarContract.Instances.END,
+        CalendarContract.Instances.ALL_DAY,
+        CalendarContract.Instances.CALENDAR_ID
+    )
 
     context.contentResolver.query(
-        CalendarContract.Events.CONTENT_URI,
-        arrayOf(
-            CalendarContract.Events._ID,
-            CalendarContract.Events.TITLE,
-            CalendarContract.Events.DTSTART,
-            CalendarContract.Events.DISPLAY_COLOR
-        ),
-        selection,
-        arrayOf(startMillis.toString(), endMillis.toString()),
-        "${CalendarContract.Events.DTSTART} ASC"
+        builder.build(),
+        projection,
+        null,
+        null,
+        null
     )?.use { cursor ->
         while (cursor.moveToNext()) {
-            list.add(
-                DeviceEvent(
-                    id = cursor.getLong(0),
-                    title = cursor.getString(1) ?: "Evento sin título",
-                    startMillis = cursor.getLong(2),
-                    color = cursor.getInt(3)
+            val calId = cursor.getLong(3)
+            if (!allowedCalendarIds.contains(calId)) continue
+
+            val begin = cursor.getLong(0)
+            val isAllDay = cursor.getInt(2) == 1
+            val eventDate = if (isAllDay) {
+                Instant.ofEpochMilli(begin).atZone(ZoneOffset.UTC).toLocalDate()
+            } else {
+                Instant.ofEpochMilli(begin).atZone(ZoneId.systemDefault()).toLocalDate()
+            }
+
+            if (YearMonth.from(eventDate) == yearMonth) {
+                daysSet.add(eventDate.dayOfMonth)
+            }
+        }
+    }
+    return daysSet
+}
+
+fun readDeviceCalendarEvents(
+    context: Context,
+    date: LocalDate,
+    allowedCalendarIds: Set<Long>
+): List<DeviceEvent> {
+    if (allowedCalendarIds.isEmpty()) return emptyList()
+
+    // Rango amplio de 24h previas y posteriores para filtrar con precisión tanto eventos locales como UTC (todo el día)
+    val queryStart = date.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val queryEnd = date.plusDays(2).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
+    ContentUris.appendId(builder, queryStart)
+    ContentUris.appendId(builder, queryEnd)
+
+    val list = mutableListOf<DeviceEvent>()
+    val projection = arrayOf(
+        CalendarContract.Instances.EVENT_ID,
+        CalendarContract.Instances.TITLE,
+        CalendarContract.Instances.BEGIN,
+        CalendarContract.Instances.ALL_DAY,
+        CalendarContract.Instances.DISPLAY_COLOR,
+        CalendarContract.Instances.CALENDAR_ID
+    )
+
+    context.contentResolver.query(
+        builder.build(),
+        projection,
+        null,
+        null,
+        "${CalendarContract.Instances.BEGIN} ASC"
+    )?.use { cursor ->
+        while (cursor.moveToNext()) {
+            val calId = cursor.getLong(5)
+            if (!allowedCalendarIds.contains(calId)) continue
+
+            val begin = cursor.getLong(2)
+            val isAllDay = cursor.getInt(3) == 1
+            val eventDate = if (isAllDay) {
+                Instant.ofEpochMilli(begin).atZone(ZoneOffset.UTC).toLocalDate()
+            } else {
+                Instant.ofEpochMilli(begin).atZone(ZoneId.systemDefault()).toLocalDate()
+            }
+
+            if (eventDate == date) {
+                list.add(
+                    DeviceEvent(
+                        id = cursor.getLong(0),
+                        title = cursor.getString(1) ?: "Evento sin título",
+                        startMillis = begin,
+                        isAllDay = isAllDay,
+                        color = cursor.getInt(4)
+                    )
                 )
-            )
+            }
         }
     }
     return list

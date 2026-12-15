@@ -13,7 +13,7 @@ object AlarmScheduler {
     fun scheduleTaskAlarms(context: Context, task: Task, soundUriString: String?) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-        task.reminders.forEach { slot ->
+        task.reminders.filter { !it.isDone }.forEach { slot ->
             val triggerMillis = slot.date.atTime(slot.time)
                 .atZone(ZoneId.systemDefault())
                 .toInstant()
@@ -22,6 +22,7 @@ object AlarmScheduler {
             if (triggerMillis <= System.currentTimeMillis()) return@forEach
 
             val intent = Intent(context, AlarmReceiver::class.java).apply {
+                putExtra("TASK_ID", task.id)
                 putExtra("TASK_TITLE", task.title)
                 putExtra("ALARM_ID", slot.id)
                 putExtra("SOUND_URI", soundUriString)

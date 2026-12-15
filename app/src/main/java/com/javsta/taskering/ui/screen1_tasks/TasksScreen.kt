@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.javsta.taskering.alarm.AlarmScheduler
@@ -27,6 +29,13 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+
+enum class RepeatFrequency(val label: String) {
+    DAILY("Por día"),
+    WEEKLY("Por semana"),
+    MONTHLY("Por mes"),
+    YEARLY("Por año")
+}
 
 @Composable
 fun TasksScreen(
@@ -433,6 +442,7 @@ fun MultiReminderDialog(
     onConfirm: (String, List<ReminderSlot>) -> Unit
 ) {
     var step by remember { mutableIntStateOf(1) }
+    var showRepeatDialog by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf(initialTask?.title ?: "") }
     val reminderList = remember {
         mutableStateListOf<ReminderSlot>().apply {
@@ -497,21 +507,35 @@ fun MultiReminderDialog(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         TimePicker(state = timePickerState)
 
-                        // Botón "Aceptar" del mismo ancho y tamaño que "Añadir otro recordatorio"
-                        Button(
-                            onClick = {
-                                val millis = datePickerState.selectedDateMillis ?: return@Button
-                                val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                                val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
-                                if (reminderList.none { it.date == d && it.time == t }) {
-                                    reminderList.add(ReminderSlot(date = d, time = t))
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
+                        // Fila con botones "Aceptar" (izquierda) y "Repetir" (derecha)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Aceptar")
+                            Button(
+                                onClick = {
+                                    val millis = datePickerState.selectedDateMillis ?: return@Button
+                                    val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                    val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                                    if (reminderList.none { it.date == d && it.time == t }) {
+                                        reminderList.add(ReminderSlot(date = d, time = t))
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Aceptar")
+                            }
+
+                            FilledTonalButton(
+                                onClick = { showRepeatDialog = true },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Repetir")
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -540,7 +564,7 @@ fun MultiReminderDialog(
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.align(Alignment.Start)
                             )
-                            reminderList.forEach { slot ->
+                            reminderList.take(4).forEach { slot ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -557,6 +581,13 @@ fun MultiReminderDialog(
                                         Icon(Icons.Default.Close, contentDescription = "Quitar", modifier = Modifier.size(16.dp))
                                     }
                                 }
+                            }
+                            if (reminderList.size > 4) {
+                                Text(
+                                    text = "... y ${reminderList.size - 4} más",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -583,4 +614,87 @@ fun MultiReminderDialog(
             )
         }
     }
+
+    // Ventana secundaria al presionar "Repetir"
+    if (showRepeatDialog) {
+        RepeatConfigDialog(
+            onDismiss = { showRepeatDialog = false },
+            onApplyRepeat = { frequency, eventCount ->
+                val millis = datePickerState.selectedDateMillis ?: System.currentTimeMillis()
+                val baseDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                val time = LocalTime.of(timePickerState.hour, timePickerState.minute)
+
+                for (i in 0 until eventCount) {
+                    val nextDate = when (frequency) {
+                        RepeatFrequency.DAILY -> baseDate.plusDays(i.toLong())
+                        RepeatFrequency.WEEKLY -> baseDate.plusWeeks(i.toLong())
+                        RepeatFrequency.MONTHLY -> baseDate.plusMonths(i.toLong())
+                        RepeatFrequency.YEARLY -> baseDate.plusYears(i.toLong())
+                    }
+                    if (reminderList.none { it.date == nextDate && it.time == time }) {
+                        reminderList.add(ReminderSlot(date = nextDate, time = time))
+                    }
+                }
+                showRepeatDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+fun RepeatConfigDialog(
+    onDismiss: () -> Unit,
+    onApplyRepeat: (RepeatFrequency, Int) -> Unit
+) {
+    var selectedFrequency by remember { mutableStateOf(RepeatFrequency.DAILY) }
+    var countText by remember { mutableStateOf("5") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Repetir recordatorio") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Frecuencia:", style = MaterialTheme.typography.labelLarge)
+                RepeatFrequency.entries.forEach { freq ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selectedFrequency = freq }
+                    ) {
+                        RadioButton(
+                            selected = selectedFrequency == freq,
+                            onClick = { selectedFrequency = freq }
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(freq.label)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = countText,
+                    onValueChange = { input ->
+                        if (input.all { it.isDigit() } && input.length <= 3) {
+                            countText = input
+                        }
+                    },
+                    label = { Text("Número de eventos") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val count = countText.toIntOrNull()?.coerceIn(1, 365) ?: 1
+                    onApplyRepeat(selectedFrequency, count)
+                }
+            ) { Text("Aplicar") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        }
+    )
 }

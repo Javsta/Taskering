@@ -1,0 +1,74 @@
+package com.javsta.taskering.ui.navigation
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.compose.*
+import com.javsta.taskering.domain.model.Task
+import com.javsta.taskering.ui.screen1_tasks.TasksScreen
+import com.javsta.taskering.ui.screen2_cal.CalendarScreen
+import com.javsta.taskering.ui.screen3_config.SettingsScreen
+
+sealed class BottomNavItem(val route: String, val label: String, val icon: ImageVector) {
+    data object Tasks : BottomNavItem("tasks", "Pantalla 1", Icons.Default.TaskAlt)
+    data object Calendar : BottomNavItem("calendar", "Pantalla 2", Icons.Default.DateRange)
+    data object Settings : BottomNavItem("settings", "Pantalla 3", Icons.Default.Settings)
+}
+
+@Composable
+fun MainAppScaffold(
+    themeMode: Int,
+    onThemeChange: (Int) -> Unit
+) {
+    val navController = rememberNavController()
+    val items = listOf(BottomNavItem.Tasks, BottomNavItem.Calendar, BottomNavItem.Settings)
+    val tasks = remember { mutableStateListOf<Task>() }
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                val navBackStackEntry by navController.currentBackStackEntryAsState()
+                val currentRoute = navBackStackEntry?.destination?.route
+                items.forEach { item ->
+                    NavigationBarItem(
+                        icon = { Icon(item.icon, contentDescription = item.label) },
+                        label = { Text(item.label) },
+                        selected = currentRoute == item.route,
+                        onClick = {
+                            navController.navigate(item.route) {
+                                popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = BottomNavItem.Tasks.route,
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            composable(BottomNavItem.Tasks.route) {
+                TasksScreen(tasks = tasks)
+            }
+            composable(BottomNavItem.Calendar.route) {
+                CalendarScreen()
+            }
+            composable(BottomNavItem.Settings.route) {
+                SettingsScreen(
+                    selectedTheme = themeMode,
+                    onThemeSelected = onThemeChange
+                )
+            }
+        }
+    }
+}

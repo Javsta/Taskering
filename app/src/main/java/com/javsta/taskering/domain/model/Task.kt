@@ -6,7 +6,8 @@ import java.time.LocalTime
 data class ReminderSlot(
     val id: Int = (System.nanoTime() % Int.MAX_VALUE).toInt(),
     val date: LocalDate,
-    val time: LocalTime
+    val time: LocalTime,
+    val isDone: Boolean = false
 )
 
 data class Task(

@@ -27,8 +27,6 @@ import java.time.*
 import java.time.format.TextStyle
 import java.util.Locale
 
-val LightGrayBg = Color(0xFFE0E0E0)
-
 @Composable
 fun TasksScreen(
     tasks: MutableList<Task>,
@@ -37,15 +35,27 @@ fun TasksScreen(
     val context = LocalContext.current
     var showAddDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
-    var todayExpanded by remember { mutableStateOf(true) }
+    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var selectedDayExpanded by remember { mutableStateOf(true) }
     var futureExpanded by remember { mutableStateOf(true) }
 
     val today = LocalDate.now()
-    val todayTasks = tasks.filter { task -> task.reminders.any { it.date == today } }
-    val futureTasks = tasks.filter { task -> task.reminders.none { it.date == today } && task.reminders.any { it.date.isAfter(today) } }
+    val selectedDayTasks = tasks.filter { task ->
+        task.reminders.any { it.date == selectedDate }
+    }
+    val futureTasks = tasks.filter { task ->
+        task.reminders.none { it.date == selectedDate } &&
+                task.reminders.any { it.date.isAfter(selectedDate) }
+    }
+
+    val selectedSectionTitle = if (selectedDate == today) {
+        "Hoy (${selectedDayTasks.size})"
+    } else {
+        "Tareas del ${selectedDate.dayOfMonth}/${selectedDate.monthValue} (${selectedDayTasks.size})"
+    }
 
     Scaffold(
-        containerColor = LightGrayBg,
+        containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showAddDialog = true },
@@ -58,7 +68,7 @@ fun TasksScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(LightGrayBg)
+                .background(MaterialTheme.colorScheme.background)
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
@@ -67,11 +77,14 @@ fun TasksScreen(
                 text = "Taskering",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color.Black
+                color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(modifier = Modifier.height(8.dp))
 
-            WeeklyStripHeader()
+            WeeklyStripHeader(
+                selectedDate = selectedDate,
+                onDateSelected = { selectedDate = it }
+            )
             Spacer(modifier = Modifier.height(12.dp))
 
             LazyColumn(
@@ -80,13 +93,13 @@ fun TasksScreen(
             ) {
                 item {
                     CategoryHeader(
-                        title = "Hoy (${todayTasks.size})",
-                        expanded = todayExpanded,
-                        onToggle = { todayExpanded = !todayExpanded }
+                        title = selectedSectionTitle,
+                        expanded = selectedDayExpanded,
+                        onToggle = { selectedDayExpanded = !selectedDayExpanded }
                     )
                 }
-                if (todayExpanded) {
-                    items(todayTasks, key = { it.id }) { task ->
+                if (selectedDayExpanded) {
+                    items(selectedDayTasks, key = { it.id }) { task ->
                         TaskSwipeRow(
                             task = task,
                             onCompleteToggle = {
@@ -141,6 +154,7 @@ fun TasksScreen(
     if (showAddDialog) {
         MultiReminderDialog(
             initialTask = null,
+            initialDate = selectedDate,
             onDismiss = { showAddDialog = false },
             onConfirm = { title, slots ->
                 val newTask = Task(title = title, reminders = slots)
@@ -154,6 +168,7 @@ fun TasksScreen(
     editingTask?.let { taskToEdit ->
         MultiReminderDialog(
             initialTask = taskToEdit,
+            initialDate = selectedDate,
             onDismiss = { editingTask = null },
             onConfirm = { title, slots ->
                 val idx = tasks.indexOf(taskToEdit)
@@ -172,7 +187,10 @@ fun TasksScreen(
 }
 
 @Composable
-fun WeeklyStripHeader() {
+fun WeeklyStripHeader(
+    selectedDate: LocalDate,
+    onDateSelected: (LocalDate) -> Unit
+) {
     val today = LocalDate.now()
     val monday = today.with(DayOfWeek.MONDAY)
     val weekDays = (0..6).map { monday.plusDays(it.toLong()) }
@@ -184,31 +202,45 @@ fun WeeklyStripHeader() {
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         weekDays.forEach { date ->
+            val isSelected = date == selectedDate
             val isToday = date == today
+
+            val containerColor = when {
+                isSelected -> MaterialTheme.colorScheme.primary
+                isToday -> MaterialTheme.colorScheme.primaryContainer
+                else -> MaterialTheme.colorScheme.surfaceContainerLow
+            }
+            val contentColor = when {
+                isSelected -> MaterialTheme.colorScheme.onPrimary
+                isToday -> MaterialTheme.colorScheme.onPrimaryContainer
+                else -> MaterialTheme.colorScheme.onSurface
+            }
+            val borderColor = when {
+                isSelected || isToday -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.outlineVariant
+            }
+
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (isToday) MaterialTheme.colorScheme.primary else Color.White)
-                    .border(
-                        width = 1.dp,
-                        color = if (isToday) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(10.dp)
-                    )
+                    .background(containerColor)
+                    .border(width = 1.dp, color = borderColor, shape = RoundedCornerShape(10.dp))
+                    .clickable { onDateSelected(date) }
                     .padding(vertical = 8.dp)
             ) {
                 Text(
                     text = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale("es")).take(3).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isToday) Color.White else Color.DarkGray
+                    color = contentColor
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = date.dayOfMonth.toString(),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (isToday) Color.White else Color.Black
+                    color = contentColor
                 )
             }
         }
@@ -225,11 +257,16 @@ fun CategoryHeader(title: String, expanded: Boolean, onToggle: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.Black)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
         Icon(
             imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
             contentDescription = null,
-            tint = Color.Black
+            tint = MaterialTheme.colorScheme.onBackground
         )
     }
 }
@@ -241,6 +278,7 @@ fun TaskSwipeRow(
     onCompleteToggle: () -> Unit,
     onEditRequest: () -> Unit
 ) {
+    val pageBgColor = MaterialTheme.colorScheme.background
     val swipeState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
@@ -278,46 +316,50 @@ fun TaskSwipeRow(
             }
         }
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White)
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(if (task.isCompleted) Color(0xFF4CAF50) else LightGrayBg)
-                    .border(1.5.dp, if (task.isCompleted) Color(0xFF4CAF50) else Color.Gray, CircleShape)
-                    .clickable { onCompleteToggle() },
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = "Completar",
-                    tint = if (task.isCompleted) Color.White else LightGrayBg,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = task.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.Black,
-                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
-                )
-                val summary = task.reminders.joinToString(" | ") {
-                    "${it.date} %02d:%02d".format(it.time.hour, it.time.minute)
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(if (task.isCompleted) Color(0xFF4CAF50) else pageBgColor)
+                        .border(1.5.dp, if (task.isCompleted) Color(0xFF4CAF50) else Color.Gray, CircleShape)
+                        .clickable { onCompleteToggle() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Completar",
+                        tint = if (task.isCompleted) Color.White else pageBgColor,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.Gray
-                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = task.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                    )
+                    val summary = task.reminders.joinToString(" | ") {
+                        "${it.date} %02d:%02d".format(it.time.hour, it.time.minute)
+                    }
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -327,10 +369,10 @@ fun TaskSwipeRow(
 @Composable
 fun MultiReminderDialog(
     initialTask: Task?,
+    initialDate: LocalDate,
     onDismiss: () -> Unit,
     onConfirm: (String, List<ReminderSlot>) -> Unit
 ) {
-    // Paso 1: Elegir fecha | Paso 2: Elegir hora (00:00 + reloj analógico) y administrar lista de recordatorios
     var step by remember { mutableIntStateOf(if (initialTask != null) 2 else 1) }
     var title by remember { mutableStateOf(initialTask?.title ?: "") }
     val reminderList = remember {
@@ -339,9 +381,10 @@ fun MultiReminderDialog(
         }
     }
 
-    val datePickerState = rememberDatePickerState(
-        initialSelectedDateMillis = System.currentTimeMillis()
-    )
+    val initialMillis = remember(initialDate) {
+        initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    }
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
     val timePickerState = rememberTimePickerState(
         initialHour = 0,
         initialMinute = 0,
@@ -376,10 +419,8 @@ fun MultiReminderDialog(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Reloj analógico con cuadros 00:00
                     TimePicker(state = timePickerState)
 
-                    // Botón para añadir el recordatorio actual y volver al calendario para agregar otro
                     OutlinedButton(
                         onClick = {
                             val millis = datePickerState.selectedDateMillis ?: return@OutlinedButton

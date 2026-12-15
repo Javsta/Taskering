@@ -13,7 +13,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,25 +57,52 @@ fun CalendarScreen(
         }
     }
 
-    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    val today = LocalDate.now()
+    var selectedDate by remember { mutableStateOf(today) }
     val currentMonth = YearMonth.from(selectedDate)
-    val firstDayOffset = currentMonth.atDay(1).dayOfWeek.value - 1 // Lunes = 0
+    val firstDayOffset = currentMonth.atDay(1).dayOfWeek.value - 1
     val daysInMonth = (1..currentMonth.lengthOfMonth()).map { currentMonth.atDay(it) }
     val weekHeaders = listOf("LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM")
+
+    // Días del mes actual que tienen al menos un evento
+    val daysWithEvents = remember(currentMonth, hasPermission, selectedCalendarIds.toList()) {
+        if (hasPermission) fetchDaysWithEventsInMonth(context, currentMonth, selectedCalendarIds) else emptySet()
+    }
 
     val events = remember(selectedDate, hasPermission, selectedCalendarIds.toList()) {
         if (hasPermission) readDeviceCalendarEvents(context, selectedDate, selectedCalendarIds) else emptyList()
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text(
-            text = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy")).uppercase(),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
-        )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(16.dp)
+    ) {
+        // Fila superior con mes/año y botón para volver al día actual si se seleccionó otro día
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy")).uppercase(),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            if (selectedDate != today) {
+                IconButton(onClick = { selectedDate = today }) {
+                    Icon(
+                        imageVector = Icons.Default.Today,
+                        contentDescription = "Volver a hoy",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Calendario cuadrado con cabecera de días de la semana
+        // Calendario cuadrado con puntos debajo de los días con eventos
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -103,19 +133,33 @@ fun CalendarScreen(
                     items(daysInMonth.size) { index ->
                         val date = daysInMonth[index]
                         val isSelected = date == selectedDate
-                        Box(
+                        val hasEvents = daysWithEvents.contains(date.dayOfMonth)
+
+                        Column(
                             modifier = Modifier
                                 .aspectRatio(1f)
                                 .padding(2.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
                                 .clickable { selectedDate = date },
-                            contentAlignment = Alignment.Center
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
                             Text(
                                 text = date.dayOfMonth.toString(),
                                 color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            if (hasEvents) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isSelected) Color.White else MaterialTheme.colorScheme.primary)
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.height(5.dp))
+                            }
                         }
                     }
                 }
@@ -155,20 +199,29 @@ fun CalendarScreen(
                                 .height(IntrinsicSize.Min),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Ligera barra vertical izquierda con el color del evento
                             Box(
                                 modifier = Modifier
                                     .width(6.dp)
                                     .fillMaxHeight()
                                     .background(eventColor)
                             )
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .weight(1f)
                             ) {
-                                Text(timeStr, fontWeight = FontWeight.Bold, color = eventColor)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(event.title, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = event.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = timeStr,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = eventColor
+                                )
                             }
                         }
                     }
@@ -176,6 +229,37 @@ fun CalendarScreen(
             }
         }
     }
+}
+
+fun fetchDaysWithEventsInMonth(
+    context: Context,
+    yearMonth: YearMonth,
+    allowedCalendarIds: List<Long>
+): Set<Int> {
+    if (allowedCalendarIds.isEmpty()) return emptySet()
+    val startMillis = yearMonth.atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val endMillis = yearMonth.plusMonths(1).atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val daysSet = mutableSetOf<Int>()
+
+    val idsPlaceholder = allowedCalendarIds.joinToString(",")
+    val selection = "${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} < ? AND ${CalendarContract.Events.CALENDAR_ID} IN ($idsPlaceholder)"
+
+    context.contentResolver.query(
+        CalendarContract.Events.CONTENT_URI,
+        arrayOf(CalendarContract.Events.DTSTART),
+        selection,
+        arrayOf(startMillis.toString(), endMillis.toString()),
+        null
+    )?.use { cursor ->
+        while (cursor.moveToNext()) {
+            val dtStart = cursor.getLong(0)
+            val eventDate = Instant.ofEpochMilli(dtStart).atZone(ZoneId.systemDefault()).toLocalDate()
+            if (YearMonth.from(eventDate) == yearMonth) {
+                daysSet.add(eventDate.dayOfMonth)
+            }
+        }
+    }
+    return daysSet
 }
 
 fun fetchAvailableCalendars(context: Context): List<DeviceCalendarInfo> {

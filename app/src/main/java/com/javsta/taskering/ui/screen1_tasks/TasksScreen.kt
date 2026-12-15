@@ -1,4 +1,101 @@
-Spacer(modifier = Modifier.height(10.dp))
+package com.javsta.taskering.ui.screen1_tasks
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import com.javsta.taskering.alarm.AlarmScheduler
+import com.javsta.taskering.domain.model.ReminderSlot
+import com.javsta.taskering.domain.model.Task
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+
+enum class RepeatFrequency(val label: String) {
+    DAILY("Por día"),
+    WEEKLY("Por semana"),
+    MONTHLY("Por mes"),
+    YEARLY("Por año")
+}
+
+@Composable
+fun TasksScreen(
+    tasks: MutableList<Task>,
+    soundUriString: String?
+) {
+    val context = LocalContext.current
+    var showAddDialog by remember { mutableStateOf(false) }
+    var editingTask by remember { mutableStateOf<Task?>(null) }
+    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var selectedDayExpanded by remember { mutableStateOf(true) }
+    var futureExpanded by remember { mutableStateOf(true) }
+
+    val today = LocalDate.now()
+    val localeEs = Locale("es", "ES")
+
+    val selectedDayTasks = tasks.filter { task ->
+        task.reminders.any { it.date == selectedDate }
+    }
+    val futureTasks = tasks.filter { task ->
+        task.reminders.none { it.date == selectedDate } &&
+                task.reminders.any { it.date.isAfter(selectedDate) }
+    }
+
+    val monthShort3 = selectedDate.month
+        .getDisplayName(TextStyle.SHORT, localeEs)
+        .replace(".", "")
+        .take(3)
+        .lowercase(localeEs)
+
+    val selectedSectionTitle = if (selectedDate == today) {
+        "Hoy (${selectedDayTasks.size})"
+    } else {
+        "Tareas del ${selectedDate.dayOfMonth} de $monthShort3 (${selectedDayTasks.size})"
+    }
+
+    val headerMonthYear = selectedDate
+        .format(DateTimeFormatter.ofPattern("MMMM yyyy", localeEs))
+        .replaceFirstChar { it.uppercase() }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        floatingActionButtonPosition = FabPosition.End,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showAddDialog = true },
+                containerColor = MaterialTheme.colorScheme.primary
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Agregar tarea", tint = Color.White)
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+        ) {
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -28,3 +125,584 @@ Spacer(modifier = Modifier.height(10.dp))
                     }
                 }
             }
+            Spacer(modifier = Modifier.height(8.dp))
+
+            WeeklyStripHeader(
+                selectedDate = selectedDate,
+                tasks = tasks,
+                onDateSelected = { selectedDate = it }
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                item {
+                    CategoryHeader(
+                        title = selectedSectionTitle,
+                        expanded = selectedDayExpanded,
+                        onToggle = { selectedDayExpanded = !selectedDayExpanded }
+                    )
+                }
+                if (selectedDayExpanded) {
+                    items(selectedDayTasks, key = { it.id }) { task ->
+                        TaskSwipeRow(
+                            task = task,
+                            onCompleteToggle = {
+                                val idx = tasks.indexOf(task)
+                                if (idx != -1) {
+                                    val updated = task.copy(isCompleted = !task.isCompleted)
+                                    tasks[idx] = updated
+                                    if (updated.isCompleted) {
+                                        AlarmScheduler.cancelTaskAlarms(context, updated)
+                                    } else {
+                                        AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString)
+                                    }
+                                }
+                            },
+                            onEditRequest = { editingTask = task }
+                        )
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    CategoryHeader(
+                        title = "Futuro (${futureTasks.size})",
+                        expanded = futureExpanded,
+                        onToggle = { futureExpanded = !futureExpanded }
+                    )
+                }
+                if (futureExpanded) {
+                    items(futureTasks, key = { it.id }) { task ->
+                        TaskSwipeRow(
+                            task = task,
+                            onCompleteToggle = {
+                                val idx = tasks.indexOf(task)
+                                if (idx != -1) {
+                                    val updated = task.copy(isCompleted = !task.isCompleted)
+                                    tasks[idx] = updated
+                                    if (updated.isCompleted) {
+                                        AlarmScheduler.cancelTaskAlarms(context, updated)
+                                    } else {
+                                        AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString)
+                                    }
+                                }
+                            },
+                            onEditRequest = { editingTask = task }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        MultiReminderDialog(
+            initialTask = null,
+            initialDate = selectedDate,
+            onDismiss = { showAddDialog = false },
+            onConfirm = { title, slots ->
+                val newTask = Task(title = title, reminders = slots)
+                tasks.add(newTask)
+                AlarmScheduler.scheduleTaskAlarms(context, newTask, soundUriString)
+                showAddDialog = false
+            }
+        )
+    }
+
+    editingTask?.let { taskToEdit ->
+        MultiReminderDialog(
+            initialTask = taskToEdit,
+            initialDate = selectedDate,
+            onDismiss = { editingTask = null },
+            onConfirm = { title, slots ->
+                val idx = tasks.indexOf(taskToEdit)
+                if (idx != -1) {
+                    AlarmScheduler.cancelTaskAlarms(context, taskToEdit)
+                    val updated = taskToEdit.copy(title = title, reminders = slots)
+                    tasks[idx] = updated
+                    if (!updated.isCompleted) {
+                        AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString)
+                    }
+                }
+                editingTask = null
+            }
+        )
+    }
+}
+
+@Composable
+fun WeeklyStripHeader(
+    selectedDate: LocalDate,
+    tasks: List<Task>,
+    onDateSelected: (LocalDate) -> Unit
+) {
+    val today = LocalDate.now()
+    val monday = today.with(DayOfWeek.MONDAY)
+    val weekDays = (0..6).map { monday.plusDays(it.toLong()) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        weekDays.forEach { date ->
+            val isSelected = date == selectedDate
+            val isToday = date == today
+            val taskCountForDay = tasks.count { task -> task.reminders.any { it.date == date } }
+
+            val containerColor = when {
+                isSelected -> MaterialTheme.colorScheme.primary
+                isToday -> MaterialTheme.colorScheme.primaryContainer
+                else -> MaterialTheme.colorScheme.surfaceContainerLow
+            }
+            val contentColor = when {
+                isSelected -> MaterialTheme.colorScheme.onPrimary
+                isToday -> MaterialTheme.colorScheme.onPrimaryContainer
+                else -> MaterialTheme.colorScheme.onSurface
+            }
+            val borderColor = when {
+                isSelected || isToday -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.outlineVariant
+            }
+            val dotColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(containerColor)
+                    .border(width = 1.dp, color = borderColor, shape = RoundedCornerShape(10.dp))
+                    .clickable { onDateSelected(date) }
+                    .padding(vertical = 8.dp)
+            ) {
+                Text(
+                    text = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale("es")).take(3).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = date.dayOfMonth.toString(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = contentColor
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.height(5.dp)
+                ) {
+                    if (taskCountForDay == 1) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                    } else if (taskCountForDay > 1) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CategoryHeader(title: String, expanded: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggle() }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Icon(
+            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onBackground
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TaskSwipeRow(
+    task: Task,
+    onCompleteToggle: () -> Unit,
+    onEditRequest: () -> Unit
+) {
+    val pageBgColor = MaterialTheme.colorScheme.background
+    val swipeState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onCompleteToggle()
+                    false
+                }
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onEditRequest()
+                    false
+                }
+                else -> false
+            }
+        }
+    )
+
+    SwipeToDismissBox(
+        state = swipeState,
+        backgroundContent = {
+            val isLeft = swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart
+            val bgColor = if (isLeft) Color(0xFF4CAF50) else Color(0xFF1976D2)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(bgColor)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = if (isLeft) Alignment.CenterEnd else Alignment.CenterStart
+            ) {
+                Icon(
+                    imageVector = if (isLeft) Icons.Default.Check else Icons.Default.Edit,
+                    contentDescription = null,
+                    tint = Color.White
+                )
+            }
+        }
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(if (task.isCompleted) Color(0xFF4CAF50) else pageBgColor)
+                        .border(1.5.dp, if (task.isCompleted) Color(0xFF4CAF50) else Color.Gray, CircleShape)
+                        .clickable { onCompleteToggle() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Completar",
+                        tint = if (task.isCompleted) Color.White else pageBgColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = task.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                    )
+                    val summary = task.reminders.joinToString(" | ") {
+                        "${it.date} %02d:%02d".format(it.time.hour, it.time.minute)
+                    }
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MultiReminderDialog(
+    initialTask: Task?,
+    initialDate: LocalDate,
+    onDismiss: () -> Unit,
+    onConfirm: (String, List<ReminderSlot>) -> Unit
+) {
+    var step by remember { mutableIntStateOf(1) }
+    var showRepeatDialog by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf(initialTask?.title ?: "") }
+    val reminderList = remember {
+        mutableStateListOf<ReminderSlot>().apply {
+            if (initialTask != null) addAll(initialTask.reminders)
+        }
+    }
+
+    val initialMillis = remember(initialDate) {
+        initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    }
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+    val timePickerState = rememberTimePickerState(
+        initialHour = 0,
+        initialMinute = 0,
+        is24Hour = true
+    )
+
+    when (step) {
+        1 -> {
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text(if (initialTask == null) "Nueva tarea" else "Editar tarea") },
+                text = {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Nombre de la tarea") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { if (title.isNotBlank()) step = 2 },
+                        enabled = title.isNotBlank()
+                    ) { Text("Siguiente") }
+                },
+                dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+            )
+        }
+
+        2 -> {
+            DatePickerDialog(
+                onDismissRequest = onDismiss,
+                confirmButton = {
+                    TextButton(
+                        onClick = { if (datePickerState.selectedDateMillis != null) step = 3 },
+                        enabled = datePickerState.selectedDateMillis != null
+                    ) { Text("Siguiente") }
+                },
+                dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+            ) {
+                DatePicker(state = datePickerState)
+            }
+        }
+
+        3 -> {
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text(title) },
+                text = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        TimePicker(state = timePickerState)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    val millis = datePickerState.selectedDateMillis ?: return@Button
+                                    val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                    val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                                    if (reminderList.none { it.date == d && it.time == t }) {
+                                        reminderList.add(ReminderSlot(date = d, time = t))
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Aceptar")
+                            }
+
+                            FilledTonalButton(
+                                onClick = { showRepeatDialog = true },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Repetir")
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        OutlinedButton(
+                            onClick = {
+                                val millis = datePickerState.selectedDateMillis
+                                if (millis != null && reminderList.isEmpty()) {
+                                    val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                    val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                                    reminderList.add(ReminderSlot(date = d, time = t))
+                                }
+                                step = 2
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Añadir otro recordatorio")
+                        }
+
+                        if (reminderList.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Recordatorios confirmados (${reminderList.size}):",
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.align(Alignment.Start)
+                            )
+                            reminderList.take(4).forEach { slot ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${slot.date} • %02d:%02d".format(slot.time.hour, slot.time.minute),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    IconButton(
+                                        onClick = { reminderList.remove(slot) },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(Icons.Default.Close, contentDescription = "Quitar", modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                            if (reminderList.size > 4) {
+                                Text(
+                                    text = "... y ${reminderList.size - 4} más",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val finalSlots = reminderList.toMutableList()
+                            if (finalSlots.isEmpty()) {
+                                val millis = datePickerState.selectedDateMillis
+                                if (millis != null) {
+                                    val currentD = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                    val currentT = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                                    finalSlots.add(ReminderSlot(date = currentD, time = currentT))
+                                }
+                            }
+                            if (title.isNotBlank() && finalSlots.isNotEmpty()) {
+                                onConfirm(title, finalSlots)
+                            }
+                        }
+                    ) { Text("Guardar") }
+                },
+                dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+            )
+        }
+    }
+
+    if (showRepeatDialog) {
+        RepeatConfigDialog(
+            onDismiss = { showRepeatDialog = false },
+            onApplyRepeat = { frequency, eventCount ->
+                val millis = datePickerState.selectedDateMillis ?: System.currentTimeMillis()
+                val baseDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                val time = LocalTime.of(timePickerState.hour, timePickerState.minute)
+
+                for (i in 0 until eventCount) {
+                    val nextDate = when (frequency) {
+                        RepeatFrequency.DAILY -> baseDate.plusDays(i.toLong())
+                        RepeatFrequency.WEEKLY -> baseDate.plusWeeks(i.toLong())
+                        RepeatFrequency.MONTHLY -> baseDate.plusMonths(i.toLong())
+                        RepeatFrequency.YEARLY -> baseDate.plusYears(i.toLong())
+                    }
+                    if (reminderList.none { it.date == nextDate && it.time == time }) {
+                        reminderList.add(ReminderSlot(date = nextDate, time = time))
+                    }
+                }
+                showRepeatDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+fun RepeatConfigDialog(
+    onDismiss: () -> Unit,
+    onApplyRepeat: (RepeatFrequency, Int) -> Unit
+) {
+    var selectedFrequency by remember { mutableStateOf(RepeatFrequency.DAILY) }
+    var countText by remember { mutableStateOf("5") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Repetir recordatorio") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Frecuencia:", style = MaterialTheme.typography.labelLarge)
+                RepeatFrequency.entries.forEach { freq ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selectedFrequency = freq }
+                    ) {
+                        RadioButton(
+                            selected = selectedFrequency == freq,
+                            onClick = { selectedFrequency = freq }
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(freq.label)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = countText,
+                    onValueChange = { input ->
+                        if (input.all { it.isDigit() } && input.length <= 3) {
+                            countText = input
+                        }
+                    },
+                    label = { Text("Número de eventos") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val count = countText.toIntOrNull()?.coerceIn(1, 365) ?: 1
+                    onApplyRepeat(selectedFrequency, count)
+                }
+            ) { Text("Aplicar") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        }
+    )
+}

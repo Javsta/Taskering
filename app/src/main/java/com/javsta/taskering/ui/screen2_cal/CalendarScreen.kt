@@ -8,6 +8,7 @@ import android.provider.CalendarContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,11 +73,11 @@ fun CalendarScreen(
     val daysInMonth = (1..currentMonth.lengthOfMonth()).map { currentMonth.atDay(it) }
     val weekHeaders = listOf("LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM")
 
-    // Estado explícito para forzar recomposición cada vez que cambia la lista de calendarios seleccionados
     val activeIds = selectedCalendarIds.toSet()
 
-    val daysWithEvents = remember(currentMonth, hasPermission, activeIds) {
-        if (hasPermission) fetchDaysWithEventsInMonth(context, currentMonth, activeIds) else emptySet()
+    // Mapa: Día del mes -> Lista de colores (máximo 3) de los primeros eventos de ese día
+    val eventColorsByDay = remember(currentMonth, hasPermission, activeIds) {
+        if (hasPermission) fetchEventColorsByDayInMonth(context, currentMonth, activeIds) else emptyMap()
     }
 
     val events = remember(selectedDate, hasPermission, activeIds) {
@@ -89,7 +90,6 @@ fun CalendarScreen(
             .background(MaterialTheme.colorScheme.background)
             .padding(16.dp)
     ) {
-        // Encabezado con mes/año y botón de volver a hoy SIEMPRE visible
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -110,7 +110,6 @@ fun CalendarScreen(
         }
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Calendario cuadrado con puntos debajo de los días con eventos
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -141,7 +140,7 @@ fun CalendarScreen(
                     items(daysInMonth.size) { index ->
                         val date = daysInMonth[index]
                         val isSelected = date == selectedDate
-                        val hasEvents = daysWithEvents.contains(date.dayOfMonth)
+                        val dayColors = eventColorsByDay[date.dayOfMonth].orEmpty()
 
                         Column(
                             modifier = Modifier
@@ -158,15 +157,24 @@ fun CalendarScreen(
                                 color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(2.dp))
-                            if (hasEvents) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isSelected) Color.White else MaterialTheme.colorScheme.primary)
-                                )
-                            } else {
-                                Spacer(modifier = Modifier.height(5.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.height(6.dp)
+                            ) {
+                                dayColors.take(3).forEach { rawColor ->
+                                    val dotColor = if (rawColor != 0) Color(rawColor) else MaterialTheme.colorScheme.primary
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor)
+                                            .then(
+                                                if (isSelected) Modifier.border(0.5.dp, Color.White, CircleShape)
+                                                else Modifier
+                                            )
+                                    )
+                                }
                             }
                         }
                     }
@@ -273,14 +281,13 @@ fun fetchAvailableCalendars(context: Context): List<DeviceCalendarInfo> {
     return calendars
 }
 
-fun fetchDaysWithEventsInMonth(
+fun fetchEventColorsByDayInMonth(
     context: Context,
     yearMonth: YearMonth,
     allowedCalendarIds: Set<Long>
-): Set<Int> {
-    if (allowedCalendarIds.isEmpty()) return emptySet()
+): Map<Int, List<Int>> {
+    if (allowedCalendarIds.isEmpty()) return emptyMap()
 
-    // Ampliamos 1 día antes y después para capturar eventos de todo el día almacenados en UTC
     val queryStart = yearMonth.atDay(1).minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     val queryEnd = yearMonth.plusMonths(1).atDay(1).plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
@@ -288,11 +295,11 @@ fun fetchDaysWithEventsInMonth(
     ContentUris.appendId(builder, queryStart)
     ContentUris.appendId(builder, queryEnd)
 
-    val daysSet = mutableSetOf<Int>()
+    val colorsMap = mutableMapOf<Int, MutableList<Int>>()
     val projection = arrayOf(
         CalendarContract.Instances.BEGIN,
-        CalendarContract.Instances.END,
         CalendarContract.Instances.ALL_DAY,
+        CalendarContract.Instances.DISPLAY_COLOR,
         CalendarContract.Instances.CALENDAR_ID
     )
 
@@ -301,14 +308,15 @@ fun fetchDaysWithEventsInMonth(
         projection,
         null,
         null,
-        null
+        "${CalendarContract.Instances.BEGIN} ASC"
     )?.use { cursor ->
         while (cursor.moveToNext()) {
             val calId = cursor.getLong(3)
             if (!allowedCalendarIds.contains(calId)) continue
 
             val begin = cursor.getLong(0)
-            val isAllDay = cursor.getInt(2) == 1
+            val isAllDay = cursor.getInt(1) == 1
+            val color = cursor.getInt(2)
             val eventDate = if (isAllDay) {
                 Instant.ofEpochMilli(begin).atZone(ZoneOffset.UTC).toLocalDate()
             } else {
@@ -316,11 +324,14 @@ fun fetchDaysWithEventsInMonth(
             }
 
             if (YearMonth.from(eventDate) == yearMonth) {
-                daysSet.add(eventDate.dayOfMonth)
+                val list = colorsMap.getOrPut(eventDate.dayOfMonth) { mutableListOf() }
+                if (list.size < 3) {
+                    list.add(color)
+                }
             }
         }
     }
-    return daysSet
+    return colorsMap
 }
 
 fun readDeviceCalendarEvents(
@@ -330,7 +341,6 @@ fun readDeviceCalendarEvents(
 ): List<DeviceEvent> {
     if (allowedCalendarIds.isEmpty()) return emptyList()
 
-    // Rango amplio de 24h previas y posteriores para filtrar con precisión tanto eventos locales como UTC (todo el día)
     val queryStart = date.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     val queryEnd = date.plusDays(2).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 

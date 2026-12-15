@@ -1,5 +1,6 @@
 package com.javsta.taskering.alarm
 
+import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -15,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.*
 import androidx.compose.ui.Alignment
@@ -23,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.javsta.taskering.domain.TaskRepository
 
 class AlarmActivity : ComponentActivity() {
     private var mediaPlayer: MediaPlayer? = null
@@ -42,6 +45,8 @@ class AlarmActivity : ComponentActivity() {
             )
         }
 
+        val taskId = intent.getLongExtra("TASK_ID", -1L)
+        val alarmId = intent.getIntExtra("ALARM_ID", -1)
         val taskTitle = intent.getStringExtra("TASK_TITLE") ?: "Recordatorio"
         val soundUriStr = intent.getStringExtra("SOUND_URI")
         startAlarmSound(soundUriStr)
@@ -84,22 +89,48 @@ class AlarmActivity : ComponentActivity() {
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(48.dp))
+
+                        // Botón Completar: marca este recordatorio (y pone palomita verde solo si es el último del día)
                         Button(
                             onClick = {
-                                stopAlarmSound()
-                                finish()
+                                if (taskId != -1L && alarmId != -1) {
+                                    TaskRepository.completeReminderSlot(taskId, alarmId)
+                                }
+                                dismissNotificationAndClose(alarmId)
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(56.dp)
                         ) {
-                            Text("Detener recordatorio", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Completar", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedButton(
+                            onClick = { dismissNotificationAndClose(alarmId) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                        ) {
+                            Text("Cerrar", style = MaterialTheme.typography.titleMedium, color = Color.White)
                         }
                     }
                 }
             }
         }
+    }
+
+    private fun dismissNotificationAndClose(alarmId: Int) {
+        stopAlarmSound()
+        if (alarmId != -1) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(alarmId)
+        }
+        finish()
     }
 
     private fun startAlarmSound(soundUriStr: String?) {
@@ -131,7 +162,6 @@ class AlarmActivity : ComponentActivity() {
                 start()
             }
         } catch (_: Exception) {
-            // Respaldo con RingtoneManager si el URI falla
             try {
                 val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                 RingtoneManager.getRingtone(applicationContext, fallbackUri)?.play()

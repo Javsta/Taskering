@@ -10,7 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.compose.*
-import com.javsta.taskering.domain.model.Task
+import com.javsta.taskering.domain.TaskRepository
 import com.javsta.taskering.ui.screen1_tasks.TasksScreen
 import com.javsta.taskering.ui.screen2_cal.CalendarScreen
 import com.javsta.taskering.ui.screen3_config.SettingsScreen
@@ -28,7 +28,7 @@ fun MainAppScaffold(
 ) {
     val navController = rememberNavController()
     val items = listOf(BottomNavItem.Tasks, BottomNavItem.Calendar, BottomNavItem.Settings)
-    val tasks = remember { mutableStateListOf<Task>() }
+    val tasks = TaskRepository.tasks
     var selectedSoundUri by remember { mutableStateOf<String?>(null) }
     val selectedCalendarIds = remember { mutableStateListOf<Long>() }
     var initializedCalendars by remember { mutableStateOf(false) }

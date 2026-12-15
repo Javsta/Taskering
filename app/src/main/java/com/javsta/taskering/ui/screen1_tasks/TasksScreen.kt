@@ -69,7 +69,7 @@ fun TasksScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        floatingActionButtonPosition = FabPosition.Start,
+        floatingActionButtonPosition = FabPosition.End,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showAddDialog = true },
@@ -274,7 +274,6 @@ fun WeeklyStripHeader(
                     color = contentColor
                 )
                 Spacer(modifier = Modifier.height(3.dp))
-                // 1 punto si hay 1 tarea, 2 puntos si hay más de 1 tarea
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -433,7 +432,6 @@ fun MultiReminderDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, List<ReminderSlot>) -> Unit
 ) {
-    // Paso 1: Nombre de la tarea | Paso 2: Fecha | Paso 3: Hora + Aceptar / Añadir otro / Guardar
     var step by remember { mutableIntStateOf(1) }
     var title by remember { mutableStateOf(initialTask?.title ?: "") }
     val reminderList = remember {
@@ -499,30 +497,25 @@ fun MultiReminderDialog(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         TimePicker(state = timePickerState)
 
-                        // Fila con botón "Aceptar" a la derecha para confirmar el recordatorio seleccionado
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            Button(
-                                onClick = {
-                                    val millis = datePickerState.selectedDateMillis ?: return@Button
-                                    val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                                    val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
-                                    if (reminderList.none { it.date == d && it.time == t }) {
-                                        reminderList.add(ReminderSlot(date = d, time = t))
-                                    }
+                        // Botón "Aceptar" del mismo ancho y tamaño que "Añadir otro recordatorio"
+                        Button(
+                            onClick = {
+                                val millis = datePickerState.selectedDateMillis ?: return@Button
+                                val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                                if (reminderList.none { it.date == d && it.time == t }) {
+                                    reminderList.add(ReminderSlot(date = d, time = t))
                                 }
-                            ) {
-                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Aceptar")
-                            }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Aceptar")
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // Botón inferior para ir a elegir fecha y hora de otro recordatorio
                         OutlinedButton(
                             onClick = {
                                 val millis = datePickerState.selectedDateMillis
@@ -535,7 +528,7 @@ fun MultiReminderDialog(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.AddAlarm, contentDescription = null)
+                            Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Añadir otro recordatorio")
                         }
@@ -572,7 +565,6 @@ fun MultiReminderDialog(
                     TextButton(
                         onClick = {
                             val finalSlots = reminderList.toMutableList()
-                            // Si el usuario no presionó "Aceptar" antes de "Guardar", incluye el actual automáticamente
                             if (finalSlots.isEmpty()) {
                                 val millis = datePickerState.selectedDateMillis
                                 if (millis != null) {

@@ -1,6 +1,9 @@
 package com.javsta.taskering.alarm
 
-import android.media.Ringtone
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -22,7 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 class AlarmActivity : ComponentActivity() {
-    private var ringtone: Ringtone? = null
+    private var mediaPlayer: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,18 +44,7 @@ class AlarmActivity : ComponentActivity() {
 
         val taskTitle = intent.getStringExtra("TASK_TITLE") ?: "Recordatorio"
         val soundUriStr = intent.getStringExtra("SOUND_URI")
-        val uri = if (!soundUriStr.isNullOrEmpty()) {
-            Uri.parse(soundUriStr)
-        } else {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }
-
-        ringtone = RingtoneManager.getRingtone(this, uri)?.apply {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                isLooping = true
-            }
-            play()
-        }
+        startAlarmSound(soundUriStr)
 
         setContent {
             MaterialTheme {
@@ -94,7 +86,7 @@ class AlarmActivity : ComponentActivity() {
                         Spacer(modifier = Modifier.height(48.dp))
                         Button(
                             onClick = {
-                                ringtone?.stop()
+                                stopAlarmSound()
                                 finish()
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
@@ -110,8 +102,56 @@ class AlarmActivity : ComponentActivity() {
         }
     }
 
+    private fun startAlarmSound(soundUriStr: String?) {
+        try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val currentVol = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+            if (currentVol == 0) {
+                val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+                audioManager.setStreamVolume(AudioManager.STREAM_ALARM, (maxVol * 0.7).toInt().coerceAtLeast(1), 0)
+            }
+
+            val uri: Uri = if (!soundUriStr.isNullOrEmpty()) {
+                Uri.parse(soundUriStr)
+            } else {
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            }
+
+            mediaPlayer = MediaPlayer().apply {
+                setDataSource(applicationContext, uri)
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                isLooping = true
+                prepare()
+                start()
+            }
+        } catch (_: Exception) {
+            // Respaldo con RingtoneManager si el URI falla
+            try {
+                val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                RingtoneManager.getRingtone(applicationContext, fallbackUri)?.play()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun stopAlarmSound() {
+        try {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+        } catch (_: Exception) {
+        } finally {
+            mediaPlayer = null
+        }
+    }
+
     override fun onDestroy() {
-        ringtone?.stop()
+        stopAlarmSound()
         super.onDestroy()
     }
 }

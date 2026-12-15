@@ -1,8 +1,11 @@
 package com.javsta.taskering
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -13,8 +16,13 @@ import com.javsta.taskering.ui.navigation.MainAppScaffold
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val requestPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+            requestPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
         setContent {
-            // 0 = Automático, 1 = Claro, 2 = Oscuro
             var themeMode by remember { mutableIntStateOf(0) }
             val darkTheme = when (themeMode) {
                 1 -> false

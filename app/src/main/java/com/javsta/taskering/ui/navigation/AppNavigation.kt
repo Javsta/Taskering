@@ -16,9 +16,9 @@ import com.javsta.taskering.ui.screen2_cal.CalendarScreen
 import com.javsta.taskering.ui.screen3_config.SettingsScreen
 
 sealed class BottomNavItem(val route: String, val label: String, val icon: ImageVector) {
-    data object Tasks : BottomNavItem("tasks", "Pantalla 1", Icons.Default.TaskAlt)
-    data object Calendar : BottomNavItem("calendar", "Pantalla 2", Icons.Default.DateRange)
-    data object Settings : BottomNavItem("settings", "Pantalla 3", Icons.Default.Settings)
+    data object Tasks : BottomNavItem("tasks", "Tareas", Icons.Default.TaskAlt)
+    data object Calendar : BottomNavItem("calendar", "Calendario", Icons.Default.DateRange)
+    data object Settings : BottomNavItem("settings", "Configuración", Icons.Default.Settings)
 }
 
 @Composable
@@ -29,6 +29,9 @@ fun MainAppScaffold(
     val navController = rememberNavController()
     val items = listOf(BottomNavItem.Tasks, BottomNavItem.Calendar, BottomNavItem.Settings)
     val tasks = remember { mutableStateListOf<Task>() }
+    var selectedSoundUri by remember { mutableStateOf<String?>(null) }
+    val selectedCalendarIds = remember { mutableStateListOf<Long>() }
+    var initializedCalendars by remember { mutableStateOf(false) }
 
     Scaffold(
         bottomBar = {
@@ -58,15 +61,37 @@ fun MainAppScaffold(
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(BottomNavItem.Tasks.route) {
-                TasksScreen(tasks = tasks)
+                TasksScreen(
+                    tasks = tasks,
+                    soundUriString = selectedSoundUri
+                )
             }
             composable(BottomNavItem.Calendar.route) {
-                CalendarScreen()
+                CalendarScreen(
+                    selectedCalendarIds = selectedCalendarIds,
+                    initializedCalendars = initializedCalendars,
+                    onInitCalendars = { ids ->
+                        if (!initializedCalendars) {
+                            selectedCalendarIds.addAll(ids)
+                            initializedCalendars = true
+                        }
+                    }
+                )
             }
             composable(BottomNavItem.Settings.route) {
                 SettingsScreen(
                     selectedTheme = themeMode,
-                    onThemeSelected = onThemeChange
+                    onThemeSelected = onThemeChange,
+                    selectedSoundUri = selectedSoundUri,
+                    onSoundSelected = { selectedSoundUri = it },
+                    selectedCalendarIds = selectedCalendarIds,
+                    initializedCalendars = initializedCalendars,
+                    onInitCalendars = { ids ->
+                        if (!initializedCalendars) {
+                            selectedCalendarIds.addAll(ids)
+                            initializedCalendars = true
+                        }
+                    }
                 )
             }
         }

@@ -6,6 +6,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,7 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,9 +26,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.javsta.taskering.ui.screen2_cal.fetchAvailableCalendars
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    selectedTheme: Int, // 0 = Automático, 1 = Claro, 2 = Oscuro
+    selectedTheme: Int, // 0 = Automático (Izquierda), 2 = Oscuro (Centro), 1 = Claro (Derecha)
     onThemeSelected: (Int) -> Unit,
     selectedSoundUri: String?,
     onSoundSelected: (String?) -> Unit,
@@ -35,8 +38,14 @@ fun SettingsScreen(
     onInitCalendars: (List<Long>) -> Unit
 ) {
     val context = LocalContext.current
-    var themeMenuExpanded by remember { mutableStateOf(false) }
-    val themeOptions = listOf("Automático", "Claro", "Oscuro")
+    var calendarsExpanded by remember { mutableStateOf(false) }
+
+    // Orden requerido: Izquierda Automático (0), Centro Oscuro (2), Derecha Claro (1)
+    val themeSegments = listOf(
+        Pair("Automático", 0),
+        Pair("Oscuro", 2),
+        Pair("Claro", 1)
+    )
 
     val availableCalendars = remember { fetchAvailableCalendars(context) }
     LaunchedEffect(availableCalendars) {
@@ -45,11 +54,16 @@ fun SettingsScreen(
         }
     }
 
+    val defaultNotificationUri = remember {
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+    }
+
     val soundName = remember(selectedSoundUri) {
-        if (selectedSoundUri != null) {
-            RingtoneManager.getRingtone(context, Uri.parse(selectedSoundUri))?.getTitle(context) ?: "Personalizado"
+        val activeUri = if (!selectedSoundUri.isNullOrEmpty()) Uri.parse(selectedSoundUri) else defaultNotificationUri
+        if (activeUri != null) {
+            RingtoneManager.getRingtone(context, activeUri)?.getTitle(context) ?: "Notificación por defecto"
         } else {
-            "Predeterminado del sistema"
+            "Notificación por defecto"
         }
     }
 
@@ -62,53 +76,42 @@ fun SettingsScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(16.dp)
+    ) {
         Text("Configuración", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Selector de tema en un botón desplegable
+        // Botón segmentado no desplegable (Izquierda: Automático | Centro: Oscuro | Derecha: Claro)
         Text("Apariencia", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
-        Box {
-            OutlinedButton(
-                onClick = { themeMenuExpanded = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Tema: ${themeOptions[selectedTheme]}")
-                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                }
-            }
-            DropdownMenu(
-                expanded = themeMenuExpanded,
-                onDismissRequest = { themeMenuExpanded = false }
-            ) {
-                themeOptions.forEachIndexed { index, label ->
-                    DropdownMenuItem(
-                        text = { Text(label) },
-                        onClick = {
-                            onThemeSelected(index)
-                            themeMenuExpanded = false
-                        }
-                    )
-                }
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            themeSegments.forEachIndexed { index, (label, modeValue) ->
+                SegmentedButton(
+                    selected = selectedTheme == modeValue,
+                    onClick = { onThemeSelected(modeValue) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = themeSegments.size),
+                    label = { Text(label) }
+                )
             }
         }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-        // Sonido de notificación
+        // Sonido de notificación (Por defecto notificación de mensajes del sistema)
         Text("Notificaciones", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(
             onClick = {
+                val currentUri = if (!selectedSoundUri.isNullOrEmpty()) Uri.parse(selectedSoundUri) else defaultNotificationUri
                 val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                    putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Sonido de Taskering")
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Sonido de notificación")
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, currentUri)
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultNotificationUri)
                 }
                 ringtoneLauncher.launch(intent)
             },
@@ -119,43 +122,64 @@ fun SettingsScreen(
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-        // Selección de calendarios visibles en Pantalla 2
-        Text("Calendarios visibles", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Spacer(modifier = Modifier.height(8.dp))
-        if (availableCalendars.isEmpty()) {
-            Text(
-                text = "Concede el permiso de calendario en la pestaña Calendario para ver tus cuentas aquí.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.Gray
-            )
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(availableCalendars) { cal ->
-                    val isChecked = selectedCalendarIds.contains(cal.id)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                if (isChecked) selectedCalendarIds.remove(cal.id)
-                                else selectedCalendarIds.add(cal.id)
-                            }
-                            .padding(vertical = 4.dp)
-                    ) {
-                        Checkbox(
-                            checked = isChecked,
-                            onCheckedChange = { checked ->
-                                if (checked) selectedCalendarIds.add(cal.id)
-                                else selectedCalendarIds.remove(cal.id)
-                            }
-                        )
-                        Box(
+        // Botón "Seleccionar calendarios" que despliega la lista de cuentas
+        OutlinedButton(
+            onClick = { calendarsExpanded = !calendarsExpanded },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Seleccionar calendarios")
+                Icon(
+                    imageVector = if (calendarsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = calendarsExpanded) {
+            if (availableCalendars.isEmpty()) {
+                Text(
+                    text = "Concede el permiso de calendario en la pestaña Calendario para ver tus cuentas aquí.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(top = 8.dp)
+                ) {
+                    items(availableCalendars) { cal ->
+                        val isChecked = selectedCalendarIds.contains(cal.id)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .size(12.dp)
-                                .background(Color(cal.color), CircleShape)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(cal.name, style = MaterialTheme.typography.bodyMedium)
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (isChecked) selectedCalendarIds.remove(cal.id)
+                                    else selectedCalendarIds.add(cal.id)
+                                }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Checkbox(
+                                checked = isChecked,
+                                onCheckedChange = { checked ->
+                                    if (checked) selectedCalendarIds.add(cal.id)
+                                    else selectedCalendarIds.remove(cal.id)
+                                }
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .background(Color(cal.color), CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(cal.name, style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
             }

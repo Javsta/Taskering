@@ -45,9 +45,14 @@ class AlarmActivity : ComponentActivity() {
             )
         }
 
+        val isEnglish = intent.getBooleanExtra("IS_ENGLISH", false)
+        val defaultTitle = if (isEnglish) "Reminder" else "Recordatorio"
+        val completeLabel = if (isEnglish) "Complete" else "Completar"
+        val closeLabel = if (isEnglish) "Close" else "Cerrar"
+
         val taskId = intent.getLongExtra("TASK_ID", -1L)
         val alarmId = intent.getIntExtra("ALARM_ID", -1)
-        val taskTitle = intent.getStringExtra("TASK_TITLE") ?: "Recordatorio"
+        val taskTitle = intent.getStringExtra("TASK_TITLE") ?: defaultTitle
         val soundUriStr = intent.getStringExtra("SOUND_URI")
         startAlarmSound(soundUriStr)
 
@@ -90,7 +95,6 @@ class AlarmActivity : ComponentActivity() {
                         )
                         Spacer(modifier = Modifier.height(48.dp))
 
-                        // Botón Completar: marca este recordatorio (y pone palomita verde solo si es el último del día)
                         Button(
                             onClick = {
                                 if (taskId != -1L && alarmId != -1) {
@@ -105,7 +109,7 @@ class AlarmActivity : ComponentActivity() {
                         ) {
                             Icon(Icons.Default.Check, contentDescription = null, tint = Color.White)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Completar", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            Text(completeLabel, style = MaterialTheme.typography.titleMedium, color = Color.White)
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -116,7 +120,7 @@ class AlarmActivity : ComponentActivity() {
                                 .fillMaxWidth()
                                 .height(50.dp)
                         ) {
-                            Text("Cerrar", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            Text(closeLabel, style = MaterialTheme.typography.titleMedium, color = Color.White)
                         }
                     }
                 }

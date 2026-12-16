@@ -25,16 +25,13 @@ import androidx.compose.ui.unit.dp
 import com.javsta.taskering.alarm.AlarmScheduler
 import com.javsta.taskering.domain.model.ReminderSlot
 import com.javsta.taskering.domain.model.Task
+import com.javsta.taskering.ui.theme.LocalStrings
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.util.Locale
 
-enum class RepeatFrequency(val label: String) {
-    DAILY("Por día"),
-    WEEKLY("Por semana"),
-    MONTHLY("Por mes"),
-    YEARLY("Por año")
+enum class RepeatFrequency {
+    DAILY, WEEKLY, MONTHLY, YEARLY
 }
 
 @Composable
@@ -43,6 +40,7 @@ fun TasksScreen(
     soundUriString: String?
 ) {
     val context = LocalContext.current
+    val strings = LocalStrings.current
     var showAddDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
@@ -50,7 +48,6 @@ fun TasksScreen(
     var futureExpanded by remember { mutableStateOf(true) }
 
     val today = LocalDate.now()
-    val localeEs = Locale("es", "ES")
 
     val selectedDayTasks = tasks.filter { task ->
         task.reminders.any { it.date == selectedDate }
@@ -61,19 +58,21 @@ fun TasksScreen(
     }
 
     val monthShort3 = selectedDate.month
-        .getDisplayName(TextStyle.SHORT, localeEs)
+        .getDisplayName(TextStyle.SHORT, strings.locale)
         .replace(".", "")
         .take(3)
-        .lowercase(localeEs)
+        .lowercase(strings.locale)
 
     val selectedSectionTitle = if (selectedDate == today) {
-        "Hoy (${selectedDayTasks.size})"
+        "${strings.todayLabel} (${selectedDayTasks.size})"
+    } else if (strings.isEnglish) {
+        "${strings.tasksOfPrefix} ${monthShort3.replaceFirstChar { it.uppercase() }} ${selectedDate.dayOfMonth} (${selectedDayTasks.size})"
     } else {
-        "Tareas del ${selectedDate.dayOfMonth} de $monthShort3 (${selectedDayTasks.size})"
+        "${strings.tasksOfPrefix} ${selectedDate.dayOfMonth} de $monthShort3 (${selectedDayTasks.size})"
     }
 
     val headerMonthYear = selectedDate
-        .format(DateTimeFormatter.ofPattern("MMMM yyyy", localeEs))
+        .format(DateTimeFormatter.ofPattern("MMMM yyyy", strings.locale))
         .replaceFirstChar { it.uppercase() }
 
     Scaffold(
@@ -84,7 +83,7 @@ fun TasksScreen(
                 onClick = { showAddDialog = true },
                 containerColor = MaterialTheme.colorScheme.primary
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Agregar tarea", tint = Color.White)
+                Icon(Icons.Default.Add, contentDescription = strings.addTaskDesc, tint = Color.White)
             }
         }
     ) { padding ->
@@ -119,7 +118,7 @@ fun TasksScreen(
                     IconButton(onClick = { selectedDate = LocalDate.now() }) {
                         Icon(
                             imageVector = Icons.Default.Today,
-                            contentDescription = "Ir a hoy",
+                            contentDescription = strings.goToTodayDesc,
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -157,7 +156,7 @@ fun TasksScreen(
                                     if (updated.isCompleted) {
                                         AlarmScheduler.cancelTaskAlarms(context, updated)
                                     } else {
-                                        AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString)
+                                        AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
                                     }
                                 }
                             },
@@ -175,7 +174,7 @@ fun TasksScreen(
                 item {
                     Spacer(modifier = Modifier.height(8.dp))
                     CategoryHeader(
-                        title = "Futuro (${futureTasks.size})",
+                        title = "${strings.futureLabel} (${futureTasks.size})",
                         expanded = futureExpanded,
                         onToggle = { futureExpanded = !futureExpanded }
                     )
@@ -192,7 +191,7 @@ fun TasksScreen(
                                     if (updated.isCompleted) {
                                         AlarmScheduler.cancelTaskAlarms(context, updated)
                                     } else {
-                                        AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString)
+                                        AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
                                     }
                                 }
                             },
@@ -218,7 +217,7 @@ fun TasksScreen(
             onConfirm = { title, slots ->
                 val newTask = Task(title = title, reminders = slots)
                 tasks.add(newTask)
-                AlarmScheduler.scheduleTaskAlarms(context, newTask, soundUriString)
+                AlarmScheduler.scheduleTaskAlarms(context, newTask, soundUriString, strings.isEnglish)
                 showAddDialog = false
             }
         )
@@ -236,7 +235,7 @@ fun TasksScreen(
                     val updated = taskToEdit.copy(title = title, reminders = slots)
                     tasks[idx] = updated
                     if (!updated.isCompleted) {
-                        AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString)
+                        AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
                     }
                 }
                 editingTask = null
@@ -251,6 +250,7 @@ fun WeeklyStripHeader(
     tasks: List<Task>,
     onDateSelected: (LocalDate) -> Unit
 ) {
+    val strings = LocalStrings.current
     val today = LocalDate.now()
     val monday = today.with(DayOfWeek.MONDAY)
     val weekDays = (0..6).map { monday.plusDays(it.toLong()) }
@@ -293,7 +293,7 @@ fun WeeklyStripHeader(
                     .padding(vertical = 8.dp)
             ) {
                 Text(
-                    text = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale("es")).take(3).uppercase(),
+                    text = date.dayOfWeek.getDisplayName(TextStyle.SHORT, strings.locale).take(3).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentColor
                 )
@@ -369,11 +369,11 @@ fun TaskSwipeRow(
     onImportantToggle: () -> Unit,
     onEditRequest: () -> Unit
 ) {
+    val strings = LocalStrings.current
     val pageBgColor = MaterialTheme.colorScheme.background
     val importantRed = Color(0xFFE53935)
     val editBlue = Color(0xFF1976D2)
 
-    // Resalta ligeramente el color de fondo de la barra sin agregar marco rojo
     val cardContainerColor = if (task.isImportant) {
         MaterialTheme.colorScheme.surfaceContainerHighest
     } else {
@@ -383,11 +383,11 @@ fun TaskSwipeRow(
     val swipeState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> { // De izquierda a derecha -> Editar
+                SwipeToDismissBoxValue.StartToEnd -> {
                     onEditRequest()
                     false
                 }
-                SwipeToDismissBoxValue.EndToStart -> { // De derecha a izquierda -> Marcar/Desmarcar importante
+                SwipeToDismissBoxValue.EndToStart -> {
                     onImportantToggle()
                     false
                 }
@@ -439,7 +439,7 @@ fun TaskSwipeRow(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Check,
-                        contentDescription = "Completar",
+                        contentDescription = strings.completeDesc,
                         tint = if (task.isCompleted) Color.White else pageBgColor,
                         modifier = Modifier.size(18.dp)
                     )
@@ -466,7 +466,7 @@ fun TaskSwipeRow(
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(
                         imageVector = Icons.Default.Flag,
-                        contentDescription = "Tarea importante",
+                        contentDescription = strings.importantTaskDesc,
                         tint = importantRed,
                         modifier = Modifier.size(22.dp)
                     )
@@ -484,6 +484,7 @@ fun MultiReminderDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, List<ReminderSlot>) -> Unit
 ) {
+    val strings = LocalStrings.current
     var step by remember { mutableIntStateOf(1) }
     var showRepeatDialog by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf(initialTask?.title ?: "") }
@@ -507,12 +508,12 @@ fun MultiReminderDialog(
         1 -> {
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text(if (initialTask == null) "Nueva tarea" else "Editar tarea") },
+                title = { Text(if (initialTask == null) strings.newTaskTitle else strings.editTaskTitle) },
                 text = {
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("Nombre de la tarea") },
+                        label = { Text(strings.taskNameLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -521,9 +522,9 @@ fun MultiReminderDialog(
                     TextButton(
                         onClick = { if (title.isNotBlank()) step = 2 },
                         enabled = title.isNotBlank()
-                    ) { Text("Siguiente") }
+                    ) { Text(strings.nextButton) }
                 },
-                dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+                dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancelButton) } }
             )
         }
 
@@ -534,9 +535,9 @@ fun MultiReminderDialog(
                     TextButton(
                         onClick = { if (datePickerState.selectedDateMillis != null) step = 3 },
                         enabled = datePickerState.selectedDateMillis != null
-                    ) { Text("Siguiente") }
+                    ) { Text(strings.nextButton) }
                 },
-                dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+                dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancelButton) } }
             ) {
                 DatePicker(state = datePickerState)
             }
@@ -550,27 +551,19 @@ fun MultiReminderDialog(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         TimePicker(state = timePickerState)
 
-                        // 1. Arriba: Botón "Añadir otro recordatorio"
-                        OutlinedButton(
-                            onClick = {
-                                val millis = datePickerState.selectedDateMillis
-                                if (millis != null && reminderList.isEmpty()) {
-                                    val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                                    val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
-                                    reminderList.add(ReminderSlot(date = d, time = t))
-                                }
-                                step = 2
-                            },
+                        // 1. Arriba: Botón "Repetir recordatorio"
+                        FilledTonalButton(
+                            onClick = { showRepeatDialog = true },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Añadir otro recordatorio")
+                            Text(strings.repeatReminderButton)
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // 2. Abajo: Fila con "Aceptar" (izquierda) y "Repetir" (derecha)
+                        // 2. Abajo: Fila con "Añadir" (izquierda) y "Añadir otro" (derecha)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -588,22 +581,31 @@ fun MultiReminderDialog(
                             ) {
                                 Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Aceptar")
+                                Text(strings.addReminderButton)
                             }
 
-                            FilledTonalButton(
-                                onClick = { showRepeatDialog = true },
+                            OutlinedButton(
+                                onClick = {
+                                    val millis = datePickerState.selectedDateMillis
+                                    if (millis != null && reminderList.isEmpty()) {
+                                        val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                        val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                                        reminderList.add(ReminderSlot(date = d, time = t))
+                                    }
+                                    step = 2
+                                },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Repetir")
+                                Text(strings.addAnotherButton)
                             }
                         }
+
                         if (reminderList.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Recordatorios confirmados (${reminderList.size}):",
+                                text = strings.confirmedReminders(reminderList.size),
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.align(Alignment.Start)
                             )
@@ -621,13 +623,13 @@ fun MultiReminderDialog(
                                         onClick = { reminderList.remove(slot) },
                                         modifier = Modifier.size(24.dp)
                                     ) {
-                                        Icon(Icons.Default.Close, contentDescription = "Quitar", modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.Close, contentDescription = strings.removeDesc, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
                             if (reminderList.size > 4) {
                                 Text(
-                                    text = "... y ${reminderList.size - 4} más",
+                                    text = strings.andMoreReminders(reminderList.size - 4),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -651,9 +653,9 @@ fun MultiReminderDialog(
                                 onConfirm(title, finalSlots)
                             }
                         }
-                    ) { Text("Guardar") }
+                    ) { Text(strings.saveButton) }
                 },
-                dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+                dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancelButton) } }
             )
         }
     }
@@ -688,16 +690,23 @@ fun RepeatConfigDialog(
     onDismiss: () -> Unit,
     onApplyRepeat: (RepeatFrequency, Int) -> Unit
 ) {
+    val strings = LocalStrings.current
     var selectedFrequency by remember { mutableStateOf(RepeatFrequency.DAILY) }
     var countText by remember { mutableStateOf("5") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Repetir recordatorio") },
+        title = { Text(strings.repeatDialogTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Frecuencia:", style = MaterialTheme.typography.labelLarge)
+                Text(strings.frequencyLabel, style = MaterialTheme.typography.labelLarge)
                 RepeatFrequency.entries.forEach { freq ->
+                    val label = when (freq) {
+                        RepeatFrequency.DAILY -> strings.repeatDaily
+                        RepeatFrequency.WEEKLY -> strings.repeatWeekly
+                        RepeatFrequency.MONTHLY -> strings.repeatMonthly
+                        RepeatFrequency.YEARLY -> strings.repeatYearly
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -709,7 +718,7 @@ fun RepeatConfigDialog(
                             onClick = { selectedFrequency = freq }
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(freq.label)
+                        Text(label)
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -720,7 +729,7 @@ fun RepeatConfigDialog(
                             countText = input
                         }
                     },
-                    label = { Text("Número de eventos") },
+                    label = { Text(strings.eventCountLabel) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -733,10 +742,10 @@ fun RepeatConfigDialog(
                     val count = countText.toIntOrNull()?.coerceIn(1, 365) ?: 1
                     onApplyRepeat(selectedFrequency, count)
                 }
-            ) { Text("Aplicar") }
+            ) { Text(strings.applyButton) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(strings.cancelButton) }
         }
     )
 }

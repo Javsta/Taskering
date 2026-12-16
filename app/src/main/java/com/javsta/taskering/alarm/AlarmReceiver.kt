@@ -14,8 +14,14 @@ import com.javsta.taskering.R
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val isEnglish = intent.getBooleanExtra("IS_ENGLISH", false)
+        val defaultTitle = if (isEnglish) "Taskering Reminder" else "Recordatorio de Taskering"
+        val channelName = if (isEnglish) "Taskering Alarms" else "Alarmas de Taskering"
+        val channelDesc = if (isEnglish) "Scheduled reminder notifications" else "Notificaciones de recordatorios programados"
+        val completeText = if (isEnglish) "Complete" else "Completar"
+
         val taskId = intent.getLongExtra("TASK_ID", -1L)
-        val title = intent.getStringExtra("TASK_TITLE") ?: "Recordatorio de Taskering"
+        val title = intent.getStringExtra("TASK_TITLE") ?: defaultTitle
         val alarmId = intent.getIntExtra("ALARM_ID", 1001)
         val soundUri = intent.getStringExtra("SOUND_URI")
 
@@ -25,6 +31,7 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("ALARM_ID", alarmId)
             putExtra("TASK_TITLE", title)
             putExtra("SOUND_URI", soundUri)
+            putExtra("IS_ENGLISH", isEnglish)
         }
 
         val fullScreenPendingIntent = PendingIntent.getActivity(
@@ -34,7 +41,6 @@ class AlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Acción "Completar" en la notificación
         val completeIntent = Intent(context, AlarmActionReceiver::class.java).apply {
             putExtra("TASK_ID", taskId)
             putExtra("ALARM_ID", alarmId)
@@ -58,10 +64,10 @@ class AlarmReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "Alarmas de Taskering",
+                channelName,
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Notificaciones de recordatorios programados"
+                description = channelDesc
                 setSound(effectiveUri, null)
                 enableVibration(true)
             }
@@ -76,7 +82,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setFullScreenIntent(fullScreenPendingIntent, true)
-            .addAction(android.R.drawable.ic_menu_send, "Completar", completePendingIntent)
+            .addAction(android.R.drawable.ic_menu_send, completeText, completePendingIntent)
             .setAutoCancel(true)
             .build()
 

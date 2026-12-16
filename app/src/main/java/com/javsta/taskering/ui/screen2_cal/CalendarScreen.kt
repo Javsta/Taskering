@@ -30,9 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.javsta.taskering.ui.theme.LocalStrings
 import java.time.*
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 data class DeviceCalendarInfo(val id: Long, val name: String, val color: Int)
 data class DeviceEvent(
@@ -50,6 +50,7 @@ fun CalendarScreen(
     onInitCalendars: (List<Long>) -> Unit
 ) {
     val context = LocalContext.current
+    val strings = LocalStrings.current
     var hasPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
@@ -71,11 +72,9 @@ fun CalendarScreen(
     val currentMonth = YearMonth.from(selectedDate)
     val firstDayOffset = currentMonth.atDay(1).dayOfWeek.value - 1
     val daysInMonth = (1..currentMonth.lengthOfMonth()).map { currentMonth.atDay(it) }
-    val weekHeaders = listOf("LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM")
 
     val activeIds = selectedCalendarIds.toSet()
 
-    // Mapa: Día del mes -> Lista de colores (máximo 3) de los primeros eventos de ese día
     val eventColorsByDay = remember(currentMonth, hasPermission, activeIds) {
         if (hasPermission) fetchEventColorsByDayInMonth(context, currentMonth, activeIds) else emptyMap()
     }
@@ -96,14 +95,14 @@ fun CalendarScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "ES"))).uppercase(),
+                text = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", strings.locale)).uppercase(),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
             IconButton(onClick = { selectedDate = LocalDate.now() }) {
                 Icon(
                     imageVector = Icons.Default.Today,
-                    contentDescription = "Ir a hoy",
+                    contentDescription = strings.goToTodayDesc,
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
@@ -118,7 +117,7 @@ fun CalendarScreen(
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    weekHeaders.forEach { dayName ->
+                    strings.weekHeaders.forEach { dayName ->
                         Text(
                             text = dayName,
                             modifier = Modifier.weight(1f),
@@ -184,7 +183,7 @@ fun CalendarScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Eventos de hoy",
+            text = strings.eventsTodayTitle,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold
         )
@@ -192,15 +191,15 @@ fun CalendarScreen(
 
         if (!hasPermission) {
             Button(onClick = { launcher.launch(Manifest.permission.READ_CALENDAR) }) {
-                Text("Permitir lectura de calendario")
+                Text(strings.allowCalendarPermission)
             }
         } else if (events.isEmpty()) {
-            Text("No hay eventos registrados.", color = Color.Gray)
+            Text(strings.noEventsRegistered, color = Color.Gray)
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(events, key = { "${it.id}_${it.startMillis}" }) { event ->
                     val timeStr = if (event.isAllDay) {
-                        "Todo el día"
+                        strings.allDayLabel
                     } else {
                         Instant.ofEpochMilli(event.startMillis)
                             .atZone(ZoneId.systemDefault())
@@ -272,7 +271,7 @@ fun fetchAvailableCalendars(context: Context): List<DeviceCalendarInfo> {
             calendars.add(
                 DeviceCalendarInfo(
                     id = cursor.getLong(0),
-                    name = cursor.getString(1) ?: "Calendario",
+                    name = cursor.getString(1) ?: "Calendar",
                     color = cursor.getInt(2)
                 )
             )
@@ -381,7 +380,7 @@ fun readDeviceCalendarEvents(
                 list.add(
                     DeviceEvent(
                         id = cursor.getLong(0),
-                        title = cursor.getString(1) ?: "Evento sin título",
+                        title = cursor.getString(1) ?: "Untitled event",
                         startMillis = begin,
                         isAllDay = isAllDay,
                         color = cursor.getInt(4)

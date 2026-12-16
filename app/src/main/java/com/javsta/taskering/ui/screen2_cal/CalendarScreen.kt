@@ -12,8 +12,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +29,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.javsta.taskering.ui.theme.LocalStrings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.*
 import java.time.format.DateTimeFormatter
 
@@ -41,6 +41,11 @@ data class DeviceEvent(
     val startMillis: Long,
     val isAllDay: Boolean,
     val color: Int
+)
+
+private data class MonthCalendarData(
+    val eventsByDay: Map<Int, List<DeviceEvent>> = emptyMap(),
+    val colorsByDay: Map<Int, List<Int>> = emptyMap()
 )
 
 @Composable
@@ -62,26 +67,38 @@ fun CalendarScreen(
 
     LaunchedEffect(hasPermission) {
         if (hasPermission && !initializedCalendars) {
-            val allCals = fetchAvailableCalendars(context)
+            val allCals = withContext(Dispatchers.IO) { fetchAvailableCalendars(context) }
             onInitCalendars(allCals.map { it.id })
         }
     }
 
-    val today = LocalDate.now()
+    val today = remember { LocalDate.now() }
     var selectedDate by remember { mutableStateOf(today) }
-    val currentMonth = YearMonth.from(selectedDate)
-    val firstDayOffset = currentMonth.atDay(1).dayOfWeek.value - 1
-    val daysInMonth = (1..currentMonth.lengthOfMonth()).map { currentMonth.atDay(it) }
-
-    val activeIds = selectedCalendarIds.toSet()
-
-    val eventColorsByDay = remember(currentMonth, hasPermission, activeIds) {
-        if (hasPermission) fetchEventColorsByDayInMonth(context, currentMonth, activeIds) else emptyMap()
+    val currentMonth = remember(selectedDate) { YearMonth.from(selectedDate) }
+    val firstDayOffset = remember(currentMonth) { currentMonth.atDay(1).dayOfWeek.value - 1 }
+    val daysInMonth = remember(currentMonth) {
+        (1..currentMonth.lengthOfMonth()).map { currentMonth.atDay(it) }
     }
 
-    val events = remember(selectedDate, hasPermission, activeIds) {
-        if (hasPermission) readDeviceCalendarEvents(context, selectedDate, activeIds) else emptyList()
+    val calendarIdsSnapshot = selectedCalendarIds.toList()
+    var monthData by remember { mutableStateOf(MonthCalendarData()) }
+
+    LaunchedEffect(currentMonth, hasPermission, calendarIdsSnapshot) {
+        monthData = if (hasPermission && calendarIdsSnapshot.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                fetchMonthCalendarData(context, currentMonth, calendarIdsSnapshot.toSet())
+            }
+        } else {
+            MonthCalendarData()
+        }
     }
+
+    val events = remember(selectedDate, monthData) {
+        monthData.eventsByDay[selectedDate.dayOfMonth].orEmpty()
+    }
+
+    val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
+    val zoneId = remember { ZoneId.systemDefault() }
 
     Column(
         modifier = Modifier
@@ -110,9 +127,7 @@ fun CalendarScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1.05f),
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
@@ -129,50 +144,66 @@ fun CalendarScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(7),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(firstDayOffset) {
-                        Box(modifier = Modifier.aspectRatio(1f))
-                    }
-                    items(daysInMonth.size) { index ->
-                        val date = daysInMonth[index]
-                        val isSelected = date == selectedDate
-                        val dayColors = eventColorsByDay[date.dayOfMonth].orEmpty()
 
-                        Column(
-                            modifier = Modifier
-                                .aspectRatio(1f)
-                                .padding(2.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                .clickable { selectedDate = date },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = date.dayOfMonth.toString(),
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.height(6.dp)
-                            ) {
-                                dayColors.take(3).forEach { rawColor ->
-                                    val dotColor = if (rawColor != 0) Color(rawColor) else MaterialTheme.colorScheme.primary
+                val totalCells = firstDayOffset + daysInMonth.size
+                val rowCount = (totalCells + 6) / 7
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (row in 0 until rowCount) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            for (col in 0 until 7) {
+                                val cellIndex = row * 7 + col
+                                val dayIndex = cellIndex - firstDayOffset
+                                if (dayIndex < 0 || dayIndex >= daysInMonth.size) {
                                     Box(
                                         modifier = Modifier
-                                            .size(5.dp)
-                                            .clip(CircleShape)
-                                            .background(dotColor)
-                                            .then(
-                                                if (isSelected) Modifier.border(0.5.dp, Color.White, CircleShape)
-                                                else Modifier
-                                            )
+                                            .weight(1f)
+                                            .aspectRatio(1f)
                                     )
+                                } else {
+                                    val date = daysInMonth[dayIndex]
+                                    val isSelected = date == selectedDate
+                                    val dayColors = monthData.colorsByDay[date.dayOfMonth].orEmpty()
+
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .padding(2.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(
+                                                if (isSelected) MaterialTheme.colorScheme.primary
+                                                else Color.Transparent
+                                            )
+                                            .clickable { selectedDate = date },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            text = date.dayOfMonth.toString(),
+                                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.height(6.dp)
+                                        ) {
+                                            dayColors.forEach { rawColor ->
+                                                val dotColor = if (rawColor != 0) Color(rawColor) else MaterialTheme.colorScheme.primary
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(dotColor)
+                                                        .then(
+                                                            if (isSelected) Modifier.border(0.5.dp, Color.White, CircleShape)
+                                                            else Modifier
+                                                        )
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -198,13 +229,15 @@ fun CalendarScreen(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(events, key = { "${it.id}_${it.startMillis}" }) { event ->
-                    val timeStr = if (event.isAllDay) {
-                        strings.allDayLabel
-                    } else {
-                        Instant.ofEpochMilli(event.startMillis)
-                            .atZone(ZoneId.systemDefault())
-                            .toLocalTime()
-                            .format(DateTimeFormatter.ofPattern("HH:mm"))
+                    val timeStr = remember(event.startMillis, event.isAllDay, strings.allDayLabel) {
+                        if (event.isAllDay) {
+                            strings.allDayLabel
+                        } else {
+                            Instant.ofEpochMilli(event.startMillis)
+                                .atZone(zoneId)
+                                .toLocalTime()
+                                .format(timeFormatter)
+                        }
                     }
                     val eventColor = if (event.color != 0) Color(event.color) else MaterialTheme.colorScheme.primary
 
@@ -280,74 +313,24 @@ fun fetchAvailableCalendars(context: Context): List<DeviceCalendarInfo> {
     return calendars
 }
 
-fun fetchEventColorsByDayInMonth(
+private fun fetchMonthCalendarData(
     context: Context,
     yearMonth: YearMonth,
     allowedCalendarIds: Set<Long>
-): Map<Int, List<Int>> {
-    if (allowedCalendarIds.isEmpty()) return emptyMap()
+): MonthCalendarData {
+    if (allowedCalendarIds.isEmpty()) return MonthCalendarData()
 
-    val queryStart = yearMonth.atDay(1).minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    val queryEnd = yearMonth.plusMonths(1).atDay(1).plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val zone = ZoneId.systemDefault()
+    val queryStart = yearMonth.atDay(1).minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val queryEnd = yearMonth.plusMonths(1).atDay(1).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
 
     val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
     ContentUris.appendId(builder, queryStart)
     ContentUris.appendId(builder, queryEnd)
 
+    val eventsMap = mutableMapOf<Int, MutableList<DeviceEvent>>()
     val colorsMap = mutableMapOf<Int, MutableList<Int>>()
-    val projection = arrayOf(
-        CalendarContract.Instances.BEGIN,
-        CalendarContract.Instances.ALL_DAY,
-        CalendarContract.Instances.DISPLAY_COLOR,
-        CalendarContract.Instances.CALENDAR_ID
-    )
 
-    context.contentResolver.query(
-        builder.build(),
-        projection,
-        null,
-        null,
-        "${CalendarContract.Instances.BEGIN} ASC"
-    )?.use { cursor ->
-        while (cursor.moveToNext()) {
-            val calId = cursor.getLong(3)
-            if (!allowedCalendarIds.contains(calId)) continue
-
-            val begin = cursor.getLong(0)
-            val isAllDay = cursor.getInt(1) == 1
-            val color = cursor.getInt(2)
-            val eventDate = if (isAllDay) {
-                Instant.ofEpochMilli(begin).atZone(ZoneOffset.UTC).toLocalDate()
-            } else {
-                Instant.ofEpochMilli(begin).atZone(ZoneId.systemDefault()).toLocalDate()
-            }
-
-            if (YearMonth.from(eventDate) == yearMonth) {
-                val list = colorsMap.getOrPut(eventDate.dayOfMonth) { mutableListOf() }
-                if (list.size < 3) {
-                    list.add(color)
-                }
-            }
-        }
-    }
-    return colorsMap
-}
-
-fun readDeviceCalendarEvents(
-    context: Context,
-    date: LocalDate,
-    allowedCalendarIds: Set<Long>
-): List<DeviceEvent> {
-    if (allowedCalendarIds.isEmpty()) return emptyList()
-
-    val queryStart = date.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    val queryEnd = date.plusDays(2).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-
-    val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
-    ContentUris.appendId(builder, queryStart)
-    ContentUris.appendId(builder, queryEnd)
-
-    val list = mutableListOf<DeviceEvent>()
     val projection = arrayOf(
         CalendarContract.Instances.EVENT_ID,
         CalendarContract.Instances.TITLE,
@@ -370,24 +353,30 @@ fun readDeviceCalendarEvents(
 
             val begin = cursor.getLong(2)
             val isAllDay = cursor.getInt(3) == 1
+            val color = cursor.getInt(4)
             val eventDate = if (isAllDay) {
                 Instant.ofEpochMilli(begin).atZone(ZoneOffset.UTC).toLocalDate()
             } else {
-                Instant.ofEpochMilli(begin).atZone(ZoneId.systemDefault()).toLocalDate()
+                Instant.ofEpochMilli(begin).atZone(zone).toLocalDate()
             }
 
-            if (eventDate == date) {
-                list.add(
+            if (YearMonth.from(eventDate) == yearMonth) {
+                val day = eventDate.dayOfMonth
+                eventsMap.getOrPut(day) { mutableListOf() }.add(
                     DeviceEvent(
                         id = cursor.getLong(0),
                         title = cursor.getString(1) ?: "Untitled event",
                         startMillis = begin,
                         isAllDay = isAllDay,
-                        color = cursor.getInt(4)
+                        color = color
                     )
                 )
+                val colorList = colorsMap.getOrPut(day) { mutableListOf() }
+                if (colorList.size < 3) {
+                    colorList.add(color)
+                }
             }
         }
     }
-    return list
+    return MonthCalendarData(eventsByDay = eventsMap, colorsByDay = colorsMap)
 }

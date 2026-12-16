@@ -15,6 +15,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import com.javsta.taskering.domain.TaskRepository
 import com.javsta.taskering.ui.navigation.MainAppScaffold
 import com.javsta.taskering.ui.theme.EnglishStrings
 import com.javsta.taskering.ui.theme.LocalStrings
@@ -25,6 +26,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        TaskRepository.init(applicationContext)
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val requestPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
             requestPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -32,7 +35,6 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var themeMode by remember { mutableIntStateOf(0) }
-            // 0 = Por defecto, 1 = Español, 2 = Inglés
             var languageMode by remember { mutableIntStateOf(0) }
             var selectedAccentIndex by remember { mutableIntStateOf(0) }
 
@@ -47,7 +49,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val accentColors = listOf(
-                Color(0xFF6750A4), // 0: Morado (Predeterminado)
+                Color(0xFF6750A4), // 0: Morado
                 Color(0xFF1976D2), // 1: Azul
                 Color(0xFF2E7D32), // 2: Verde
                 Color(0xFFD32F2F), // 3: Rojo
@@ -113,5 +115,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        TaskRepository.cleanupPreviousDayCompleted(applicationContext)
     }
 }

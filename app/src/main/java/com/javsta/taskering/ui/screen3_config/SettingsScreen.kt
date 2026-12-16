@@ -11,8 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,9 +35,9 @@ import com.javsta.taskering.ui.theme.LocalStrings
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    selectedTheme: Int, // 0 = Automático (Izquierda), 2 = Oscuro (Centro), 1 = Claro (Derecha)
+    selectedTheme: Int,
     onThemeSelected: (Int) -> Unit,
-    selectedLanguage: Int, // 0 = Por defecto, 1 = Español, 2 = Inglés
+    selectedLanguage: Int,
     onLanguageSelected: (Int) -> Unit,
     accentColors: List<Color>,
     selectedAccentIndex: Int,
@@ -185,7 +183,7 @@ fun SettingsScreen(
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-        // Apartado Idioma debajo de Notificaciones
+        // Apartado Idioma
         Text(strings.languageTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -220,7 +218,9 @@ fun SettingsScreen(
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-        // Botón "Seleccionar calendarios"
+        // Apartado Calendarios
+        Text(strings.calendarsTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(
             onClick = { calendarsExpanded = !calendarsExpanded },
             modifier = Modifier.fillMaxWidth()

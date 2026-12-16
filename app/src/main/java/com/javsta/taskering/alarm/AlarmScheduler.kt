@@ -10,6 +10,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 object AlarmScheduler {
+    private const val MAX_SCHEDULED_PER_TASK = 30
 
     fun scheduleTaskAlarms(
         context: Context,
@@ -18,15 +19,25 @@ object AlarmScheduler {
         isEnglish: Boolean = Locale.getDefault().language != "es"
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val nowMillis = System.currentTimeMillis()
+        val zoneId = ZoneId.systemDefault()
+        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
 
-        task.reminders.filter { !it.isDone }.forEach { slot ->
-            val triggerMillis = slot.date.atTime(slot.time)
-                .atZone(ZoneId.systemDefault())
-                .toInstant()
-                .toEpochMilli()
+        val upcomingSlots = task.reminders
+            .asSequence()
+            .filter { !it.isDone }
+            .map { slot ->
+                val triggerMillis = slot.date.atTime(slot.time)
+                    .atZone(zoneId)
+                    .toInstant()
+                    .toEpochMilli()
+                slot to triggerMillis
+            }
+            .filter { (_, triggerMillis) -> triggerMillis > nowMillis }
+            .sortedBy { (_, triggerMillis) -> triggerMillis }
+            .take(MAX_SCHEDULED_PER_TASK)
 
-            if (triggerMillis <= System.currentTimeMillis()) return@forEach
-
+        for ((slot, triggerMillis) in upcomingSlots) {
             val intent = Intent(context, AlarmReceiver::class.java).apply {
                 putExtra("TASK_ID", task.id)
                 putExtra("TASK_TITLE", task.title)
@@ -43,10 +54,10 @@ object AlarmScheduler {
             )
 
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
-                } else {
+                if (canExact) {
                     alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
+                } else {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
                 }
             } catch (_: SecurityException) {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
@@ -66,6 +77,7 @@ object AlarmScheduler {
             )
             if (pendingIntent != null) {
                 alarmManager.cancel(pendingIntent)
+                pendingIntent.cancel()
             }
         }
     }

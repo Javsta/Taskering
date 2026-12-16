@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.compose.*
 import com.javsta.taskering.domain.TaskRepository
@@ -27,7 +28,10 @@ sealed class BottomNavItem(val route: String, val label: String, val icon: Image
 @Composable
 fun MainAppScaffold(
     themeMode: Int,
-    onThemeChange: (Int) -> Unit
+    onThemeChange: (Int) -> Unit,
+    accentColors: List<Color>,
+    selectedAccentIndex: Int,
+    onAccentSelected: (Int) -> Unit
 ) {
     val navController = rememberNavController()
     val items = listOf(BottomNavItem.Tasks, BottomNavItem.Calendar, BottomNavItem.Settings)
@@ -90,6 +94,9 @@ fun MainAppScaffold(
                 SettingsScreen(
                     selectedTheme = themeMode,
                     onThemeSelected = onThemeChange,
+                    accentColors = accentColors,
+                    selectedAccentIndex = selectedAccentIndex,
+                    onAccentSelected = onAccentSelected,
                     selectedSoundUri = selectedSoundUri,
                     onSoundSelected = { selectedSoundUri = it },
                     selectedCalendarIds = selectedCalendarIds,

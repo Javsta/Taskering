@@ -1,6 +1,5 @@
 package com.javsta.taskering.ui.screen1_tasks
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -372,8 +371,9 @@ fun TaskSwipeRow(
 ) {
     val pageBgColor = MaterialTheme.colorScheme.background
     val importantRed = Color(0xFFE53935)
+    val editBlue = Color(0xFF1976D2)
 
-    // Color de la barra que resalta más cuando está marcada como importante
+    // Resalta ligeramente el color de fondo de la barra sin agregar marco rojo
     val cardContainerColor = if (task.isImportant) {
         MaterialTheme.colorScheme.surfaceContainerHighest
     } else {
@@ -383,11 +383,11 @@ fun TaskSwipeRow(
     val swipeState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
-                SwipeToDismissBoxValue.EndToStart -> { // Izquierda -> Completar
-                    onCompleteToggle()
+                SwipeToDismissBoxValue.StartToEnd -> { // De izquierda a derecha -> Editar
+                    onEditRequest()
                     false
                 }
-                SwipeToDismissBoxValue.StartToEnd -> { // Derecha -> Marcar/Desmarcar importante (bandera roja)
+                SwipeToDismissBoxValue.EndToStart -> { // De derecha a izquierda -> Marcar/Desmarcar importante
                     onImportantToggle()
                     false
                 }
@@ -399,18 +399,18 @@ fun TaskSwipeRow(
     SwipeToDismissBox(
         state = swipeState,
         backgroundContent = {
-            val isLeft = swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart
-            val bgColor = if (isLeft) Color(0xFF4CAF50) else importantRed
+            val isRightToLeft = swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart
+            val bgColor = if (isRightToLeft) importantRed else editBlue
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(12.dp))
                     .background(bgColor)
                     .padding(horizontal = 16.dp),
-                contentAlignment = if (isLeft) Alignment.CenterEnd else Alignment.CenterStart
+                contentAlignment = if (isRightToLeft) Alignment.CenterEnd else Alignment.CenterStart
             ) {
                 Icon(
-                    imageVector = if (isLeft) Icons.Default.Check else Icons.Default.Flag,
+                    imageVector = if (isRightToLeft) Icons.Default.Flag else Icons.Default.Edit,
                     contentDescription = null,
                     tint = Color.White
                 )
@@ -418,12 +418,9 @@ fun TaskSwipeRow(
         }
     ) {
         Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onEditRequest() },
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-            border = if (task.isImportant) BorderStroke(1.5.dp, importantRed.copy(alpha = 0.65f)) else null
+            colors = CardDefaults.cardColors(containerColor = cardContainerColor)
         ) {
             Row(
                 modifier = Modifier

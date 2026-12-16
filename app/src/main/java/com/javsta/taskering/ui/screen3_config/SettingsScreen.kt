@@ -28,8 +28,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.javsta.taskering.ui.screen2_cal.DeviceCalendarInfo
 import com.javsta.taskering.ui.screen2_cal.fetchAvailableCalendars
 import com.javsta.taskering.ui.theme.LocalStrings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,22 +55,28 @@ fun SettingsScreen(
     var calendarsExpanded by remember { mutableStateOf(false) }
     var languageExpanded by remember { mutableStateOf(false) }
 
-    val themeSegments = listOf(
-        Pair(strings.themeAuto, 0),
-        Pair(strings.themeDark, 2),
-        Pair(strings.themeLight, 1)
-    )
+    val themeSegments = remember(strings) {
+        listOf(
+            Pair(strings.themeAuto, 0),
+            Pair(strings.themeDark, 2),
+            Pair(strings.themeLight, 1)
+        )
+    }
 
-    val languageOptions = listOf(
-        strings.languageDefault,
-        strings.languageSpanish,
-        strings.languageEnglish
-    )
+    val languageOptions = remember(strings) {
+        listOf(
+            strings.languageDefault,
+            strings.languageSpanish,
+            strings.languageEnglish
+        )
+    }
 
-    val availableCalendars = remember { fetchAvailableCalendars(context) }
-    LaunchedEffect(availableCalendars) {
-        if (!initializedCalendars && availableCalendars.isNotEmpty()) {
-            onInitCalendars(availableCalendars.map { it.id })
+    var availableCalendars by remember { mutableStateOf<List<DeviceCalendarInfo>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        val loaded = withContext(Dispatchers.IO) { fetchAvailableCalendars(context) }
+        availableCalendars = loaded
+        if (!initializedCalendars && loaded.isNotEmpty()) {
+            onInitCalendars(loaded.map { it.id })
         }
     }
 
@@ -75,12 +84,15 @@ fun SettingsScreen(
         RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
     }
 
-    val soundName = remember(selectedSoundUri, strings) {
-        val activeUri = if (!selectedSoundUri.isNullOrEmpty()) Uri.parse(selectedSoundUri) else defaultNotificationUri
-        if (activeUri != null) {
-            RingtoneManager.getRingtone(context, activeUri)?.getTitle(context) ?: strings.defaultNotificationSound
-        } else {
-            strings.defaultNotificationSound
+    var soundName by remember(strings) { mutableStateOf(strings.defaultNotificationSound) }
+    LaunchedEffect(selectedSoundUri, strings) {
+        soundName = withContext(Dispatchers.IO) {
+            val activeUri = if (!selectedSoundUri.isNullOrEmpty()) Uri.parse(selectedSoundUri) else defaultNotificationUri
+            if (activeUri != null) {
+                RingtoneManager.getRingtone(context, activeUri)?.getTitle(context) ?: strings.defaultNotificationSound
+            } else {
+                strings.defaultNotificationSound
+            }
         }
     }
 
@@ -182,7 +194,7 @@ fun SettingsScreen(
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-        // Apartado Idioma (mismo formato desplegable que Calendarios)
+        // Apartado Idioma
         Text(strings.languageTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(

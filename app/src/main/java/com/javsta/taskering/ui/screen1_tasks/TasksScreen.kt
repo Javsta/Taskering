@@ -50,26 +50,37 @@ fun TasksScreen(
     var selectedDayExpanded by remember { mutableStateOf(true) }
     var futureExpanded by remember { mutableStateOf(true) }
 
-    val today = LocalDate.now()
+    val today = remember { LocalDate.now() }
 
-    val selectedDayTasks = tasks.filter { task ->
-        task.reminders.any { it.date == selectedDate } ||
-                (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(selectedDate))
-    }
-    val futureTasks = tasks.filter { task ->
-        val isOnSelected = task.reminders.any { it.date == selectedDate } ||
-                (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(selectedDate))
-        !isOnSelected && (
-                task.reminders.any { it.date.isAfter(selectedDate) } ||
-                        (task.repeatRule?.isInfinite == true && task.repeatRule.nextDateAfter(selectedDate).isAfter(selectedDate))
-                )
+    val selectedDayTasks by remember {
+        derivedStateOf {
+            tasks.filter { task ->
+                task.reminders.any { it.date == selectedDate } ||
+                        (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(selectedDate))
+            }
+        }
     }
 
-    val monthShort3 = selectedDate.month
-        .getDisplayName(TextStyle.SHORT, strings.locale)
-        .replace(".", "")
-        .take(3)
-        .lowercase(strings.locale)
+    val futureTasks by remember {
+        derivedStateOf {
+            tasks.filter { task ->
+                val isOnSelected = task.reminders.any { it.date == selectedDate } ||
+                        (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(selectedDate))
+                !isOnSelected && (
+                        task.reminders.any { it.date.isAfter(selectedDate) } ||
+                                (task.repeatRule?.isInfinite == true && task.repeatRule.nextDateAfter(selectedDate).isAfter(selectedDate))
+                        )
+            }
+        }
+    }
+
+    val monthShort3 = remember(selectedDate, strings.locale) {
+        selectedDate.month
+            .getDisplayName(TextStyle.SHORT, strings.locale)
+            .replace(".", "")
+            .take(3)
+            .lowercase(strings.locale)
+    }
 
     val selectedSectionTitle = if (selectedDate == today) {
         "${strings.todayLabel} (${selectedDayTasks.size})"
@@ -79,9 +90,11 @@ fun TasksScreen(
         "${strings.tasksOfPrefix} ${selectedDate.dayOfMonth} de $monthShort3 (${selectedDayTasks.size})"
     }
 
-    val headerMonthYear = selectedDate
-        .format(DateTimeFormatter.ofPattern("MMMM yyyy", strings.locale))
-        .replaceFirstChar { it.uppercase() }
+    val headerMonthYear = remember(selectedDate, strings.locale) {
+        selectedDate
+            .format(DateTimeFormatter.ofPattern("MMMM yyyy", strings.locale))
+            .replaceFirstChar { it.uppercase() }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -145,7 +158,7 @@ fun TasksScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                item {
+                item(key = "header_selected_day") {
                     CategoryHeader(
                         title = selectedSectionTitle,
                         expanded = selectedDayExpanded,
@@ -174,7 +187,7 @@ fun TasksScreen(
                     }
                 }
 
-                item {
+                item(key = "header_future") {
                     Spacer(modifier = Modifier.height(8.dp))
                     CategoryHeader(
                         title = "${strings.futureLabel} (${futureTasks.size})",
@@ -246,9 +259,22 @@ fun WeeklyStripHeader(
     onDateSelected: (LocalDate) -> Unit
 ) {
     val strings = LocalStrings.current
-    val today = LocalDate.now()
-    val monday = today.with(DayOfWeek.MONDAY)
-    val weekDays = (0..6).map { monday.plusDays(it.toLong()) }
+    val today = remember { LocalDate.now() }
+    val weekDays = remember(today) {
+        val monday = today.with(DayOfWeek.MONDAY)
+        (0..6).map { monday.plusDays(it.toLong()) }
+    }
+
+    val countsByDay by remember(weekDays) {
+        derivedStateOf {
+            weekDays.associateWith { date ->
+                tasks.count { task ->
+                    task.reminders.any { it.date == date } ||
+                            (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(date))
+                }
+            }
+        }
+    }
 
     Row(
         modifier = Modifier
@@ -259,10 +285,7 @@ fun WeeklyStripHeader(
         weekDays.forEach { date ->
             val isSelected = date == selectedDate
             val isToday = date == today
-            val taskCountForDay = tasks.count { task ->
-                task.reminders.any { it.date == date } ||
-                        (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(date))
-            }
+            val taskCountForDay = countsByDay[date] ?: 0
 
             val containerColor = when {
                 isSelected -> MaterialTheme.colorScheme.primary
@@ -451,24 +474,28 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                     )
-                    val summary = if (task.repeatRule?.isInfinite == true) {
-                        val rule = task.repeatRule
-                        val freqName = when (rule.frequency) {
-                            RepeatFrequency.DAILY -> strings.repeatDaily
-                            RepeatFrequency.WEEKLY -> strings.repeatWeekly
-                            RepeatFrequency.MONTHLY -> strings.repeatMonthly
-                            RepeatFrequency.YEARLY -> strings.repeatYearly
-                        }
-                        "∞ $freqName • %02d:%02d".format(rule.time.hour, rule.time.minute)
-                    } else {
-                        task.reminders.joinToString(" | ") {
-                            "${it.date} %02d:%02d".format(it.time.hour, it.time.minute)
+                    val summary = remember(task.reminders, task.repeatRule, strings) {
+                        if (task.repeatRule?.isInfinite == true) {
+                            val rule = task.repeatRule
+                            val freqName = when (rule.frequency) {
+                                RepeatFrequency.DAILY -> strings.repeatDaily
+                                RepeatFrequency.WEEKLY -> strings.repeatWeekly
+                                RepeatFrequency.MONTHLY -> strings.repeatMonthly
+                                RepeatFrequency.YEARLY -> strings.repeatYearly
+                            }
+                            "∞ $freqName • %02d:%02d".format(rule.time.hour, rule.time.minute)
+                        } else {
+                            task.reminders.take(5).joinToString(" | ") {
+                                "${it.date} %02d:%02d".format(it.time.hour, it.time.minute)
+                            } + if (task.reminders.size > 5) " (+${task.reminders.size - 5})" else ""
                         }
                     }
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (task.isImportant) {
@@ -727,6 +754,8 @@ fun MultiReminderDialog(
                     )
                 } else {
                     repeatRule = null
+                    val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }
+                    val newSlots = ArrayList<ReminderSlot>(eventCount)
                     for (i in 0 until eventCount) {
                         val nextDate = when (frequency) {
                             RepeatFrequency.DAILY -> baseDate.plusDays(i.toLong())
@@ -734,10 +763,11 @@ fun MultiReminderDialog(
                             RepeatFrequency.MONTHLY -> baseDate.plusMonths(i.toLong())
                             RepeatFrequency.YEARLY -> baseDate.plusYears(i.toLong())
                         }
-                        if (reminderList.none { it.date == nextDate && it.time == time }) {
-                            reminderList.add(ReminderSlot(date = nextDate, time = time))
+                        if (existingKeys.add(nextDate to time)) {
+                            newSlots.add(ReminderSlot(date = nextDate, time = time))
                         }
                     }
+                    reminderList.addAll(newSlots)
                 }
                 showRepeatDialog = false
             }
@@ -790,7 +820,6 @@ fun RepeatConfigDialog(
 
                 Text(strings.repeatModeLabel, style = MaterialTheme.typography.labelLarge)
 
-                // Opción 1: Repetir por número de eventos
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -822,7 +851,6 @@ fun RepeatConfigDialog(
                     )
                 }
 
-                // Opción 2: Repetir infinitamente
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier

@@ -21,8 +21,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.javsta.taskering.alarm.AlarmScheduler
+import com.javsta.taskering.domain.TaskRepository
 import com.javsta.taskering.domain.model.ReminderSlot
 import com.javsta.taskering.domain.model.Task
 import com.javsta.taskering.ui.theme.LocalStrings
@@ -149,10 +152,8 @@ fun TasksScreen(
                         TaskSwipeRow(
                             task = task,
                             onCompleteToggle = {
-                                val idx = tasks.indexOf(task)
-                                if (idx != -1) {
-                                    val updated = task.copy(isCompleted = !task.isCompleted)
-                                    tasks[idx] = updated
+                                val updated = TaskRepository.toggleTaskComplete(context, task.id)
+                                if (updated != null) {
                                     if (updated.isCompleted) {
                                         AlarmScheduler.cancelTaskAlarms(context, updated)
                                     } else {
@@ -161,10 +162,7 @@ fun TasksScreen(
                                 }
                             },
                             onImportantToggle = {
-                                val idx = tasks.indexOf(task)
-                                if (idx != -1) {
-                                    tasks[idx] = task.copy(isImportant = !task.isImportant)
-                                }
+                                TaskRepository.toggleTaskImportant(context, task.id)
                             },
                             onEditRequest = { editingTask = task }
                         )
@@ -184,10 +182,8 @@ fun TasksScreen(
                         TaskSwipeRow(
                             task = task,
                             onCompleteToggle = {
-                                val idx = tasks.indexOf(task)
-                                if (idx != -1) {
-                                    val updated = task.copy(isCompleted = !task.isCompleted)
-                                    tasks[idx] = updated
+                                val updated = TaskRepository.toggleTaskComplete(context, task.id)
+                                if (updated != null) {
                                     if (updated.isCompleted) {
                                         AlarmScheduler.cancelTaskAlarms(context, updated)
                                     } else {
@@ -196,10 +192,7 @@ fun TasksScreen(
                                 }
                             },
                             onImportantToggle = {
-                                val idx = tasks.indexOf(task)
-                                if (idx != -1) {
-                                    tasks[idx] = task.copy(isImportant = !task.isImportant)
-                                }
+                                TaskRepository.toggleTaskImportant(context, task.id)
                             },
                             onEditRequest = { editingTask = task }
                         )
@@ -216,7 +209,7 @@ fun TasksScreen(
             onDismiss = { showAddDialog = false },
             onConfirm = { title, slots ->
                 val newTask = Task(title = title, reminders = slots)
-                tasks.add(newTask)
+                TaskRepository.addTask(context, newTask)
                 AlarmScheduler.scheduleTaskAlarms(context, newTask, soundUriString, strings.isEnglish)
                 showAddDialog = false
             }
@@ -229,14 +222,11 @@ fun TasksScreen(
             initialDate = selectedDate,
             onDismiss = { editingTask = null },
             onConfirm = { title, slots ->
-                val idx = tasks.indexOf(taskToEdit)
-                if (idx != -1) {
-                    AlarmScheduler.cancelTaskAlarms(context, taskToEdit)
-                    val updated = taskToEdit.copy(title = title, reminders = slots)
-                    tasks[idx] = updated
-                    if (!updated.isCompleted) {
-                        AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
-                    }
+                AlarmScheduler.cancelTaskAlarms(context, taskToEdit)
+                val updated = taskToEdit.copy(title = title, reminders = slots)
+                TaskRepository.updateTask(context, updated)
+                if (!updated.isCompleted) {
+                    AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
                 }
                 editingTask = null
             }
@@ -551,7 +541,6 @@ fun MultiReminderDialog(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         TimePicker(state = timePickerState)
 
-                        // 1. Arriba: Botón "Repetir recordatorio"
                         FilledTonalButton(
                             onClick = { showRepeatDialog = true },
                             modifier = Modifier.fillMaxWidth()
@@ -563,7 +552,7 @@ fun MultiReminderDialog(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // 2. Abajo: Fila con "Añadir" (izquierda) y "Añadir otro" (derecha)
+                        // Fila con "Añadir" y "Añadir otro" en una sola línea
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -577,11 +566,18 @@ fun MultiReminderDialog(
                                         reminderList.add(ReminderSlot(date = d, time = t))
                                     }
                                 },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(strings.addReminderButton)
+                                Text(
+                                    text = strings.addReminderButton,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
 
                             OutlinedButton(
@@ -594,11 +590,18 @@ fun MultiReminderDialog(
                                     }
                                     step = 2
                                 },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(strings.addAnotherButton)
+                                Text(
+                                    text = strings.addAnotherButton,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
 

@@ -2,7 +2,10 @@ package com.javsta.taskering.domain
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
+import com.javsta.taskering.alarm.AlarmScheduler
 import com.javsta.taskering.domain.model.ReminderSlot
+import com.javsta.taskering.domain.model.RepeatFrequency
+import com.javsta.taskering.domain.model.RepeatRule
 import com.javsta.taskering.domain.model.Task
 import org.json.JSONArray
 import org.json.JSONObject
@@ -74,6 +77,15 @@ object TaskRepository {
 
         val updatedReminders = task.reminders.map { slot ->
             if (slot.id == reminderId) slot.copy(isDone = true) else slot
+        }.toMutableList()
+
+        // Si es repetición infinita, asegura que el siguiente evento futuro quede creado y programado
+        val rule = task.repeatRule
+        if (rule != null && rule.isInfinite) {
+            val nextDate = rule.nextDateAfter(targetSlot.date)
+            if (updatedReminders.none { it.date == nextDate && it.time == rule.time }) {
+                updatedReminders.add(ReminderSlot(date = nextDate, time = rule.time))
+            }
         }
 
         val allSameDayDone = updatedReminders
@@ -81,17 +93,51 @@ object TaskRepository {
             .all { it.isDone }
 
         val nowCompleted = if (allSameDayDone) true else task.isCompleted
-        tasks[index] = task.copy(
+        val updatedTask = task.copy(
             reminders = updatedReminders,
             isCompleted = nowCompleted,
             completedDate = if (nowCompleted) LocalDate.now() else task.completedDate
         )
+        tasks[index] = updatedTask
         saveToDisk(context.applicationContext)
+
+        if (rule != null && rule.isInfinite) {
+            AlarmScheduler.scheduleTaskAlarms(context.applicationContext, updatedTask, null)
+        }
     }
 
     /**
-     * Conserva los recordatorios completados durante todo el día actual y los elimina
-     * automáticamente cuando comienza un nuevo día.
+     * Genera y programa la siguiente ocurrencia cuando suena una alarma con repetición infinita.
+     */
+    fun scheduleNextInfiniteOccurrence(
+        context: Context,
+        taskId: Long,
+        triggeredDate: LocalDate,
+        soundUriString: String?,
+        isEnglish: Boolean
+    ) {
+        init(context)
+        val index = tasks.indexOfFirst { it.id == taskId }
+        if (index == -1) return
+
+        val task = tasks[index]
+        val rule = task.repeatRule ?: return
+        if (!rule.isInfinite) return
+
+        val nextDate = rule.nextDateAfter(triggeredDate)
+        val updatedReminders = task.reminders.toMutableList()
+        if (updatedReminders.none { it.date == nextDate && it.time == rule.time }) {
+            updatedReminders.add(ReminderSlot(date = nextDate, time = rule.time))
+            val updatedTask = task.copy(reminders = updatedReminders)
+            tasks[index] = updatedTask
+            saveToDisk(context.applicationContext)
+            AlarmScheduler.scheduleTaskAlarms(context.applicationContext, updatedTask, soundUriString, isEnglish)
+        }
+    }
+
+    /**
+     * Conserva los recordatorios completados durante el día actual y los limpia
+     * al comenzar un nuevo día, reiniciando las tareas con repetición infinita.
      */
     fun cleanupPreviousDayCompleted(context: Context) {
         val today = LocalDate.now()
@@ -100,6 +146,34 @@ object TaskRepository {
 
         while (iterator.hasNext()) {
             val task = iterator.next()
+            val rule = task.repeatRule
+
+            if (rule != null && rule.isInfinite) {
+                val futureOrToday = task.reminders
+                    .filter { !it.date.isBefore(today) }
+                    .toMutableList()
+
+                val nextUpcoming = if (rule.matchesDate(today)) today else rule.nextDateAfter(today.minusDays(1))
+                if (futureOrToday.none { it.date == nextUpcoming && it.time == rule.time }) {
+                    futureOrToday.add(ReminderSlot(date = nextUpcoming, time = rule.time))
+                }
+
+                val wasCompletedBeforeToday = task.isCompleted &&
+                        (task.completedDate == null || task.completedDate.isBefore(today))
+
+                if (wasCompletedBeforeToday || futureOrToday.size != task.reminders.size) {
+                    val refreshed = task.copy(
+                        reminders = futureOrToday,
+                        isCompleted = if (wasCompletedBeforeToday) false else task.isCompleted,
+                        completedDate = if (wasCompletedBeforeToday) null else task.completedDate
+                    )
+                    iterator.set(refreshed)
+                    AlarmScheduler.scheduleTaskAlarms(context.applicationContext, refreshed, null)
+                    changed = true
+                }
+                continue
+            }
+
             val remainingReminders = task.reminders.filterNot { slot ->
                 slot.isDone && slot.date.isBefore(today)
             }
@@ -157,6 +231,17 @@ object TaskRepository {
                     )
                 }
                 put("reminders", remindersArr)
+                task.repeatRule?.let { rule ->
+                    put(
+                        "repeatRule",
+                        JSONObject().apply {
+                            put("frequency", rule.frequency.name)
+                            put("baseDate", rule.baseDate.toString())
+                            put("time", rule.time.toString())
+                            put("isInfinite", rule.isInfinite)
+                        }
+                    )
+                }
             }
             jsonArray.put(taskObj)
         }
@@ -188,6 +273,17 @@ object TaskRepository {
                     )
                 }
                 val completedDateStr = obj.optString("completedDate", "")
+                val ruleObj = obj.optJSONObject("repeatRule")
+                val repeatRule = if (ruleObj != null) {
+                    RepeatRule(
+                        frequency = RepeatFrequency.valueOf(ruleObj.getString("frequency")),
+                        baseDate = LocalDate.parse(ruleObj.getString("baseDate")),
+                        time = LocalTime.parse(ruleObj.getString("time")),
+                        isInfinite = ruleObj.optBoolean("isInfinite", true)
+                    )
+                } else {
+                    null
+                }
                 loaded.add(
                     Task(
                         id = obj.getLong("id"),
@@ -195,7 +291,8 @@ object TaskRepository {
                         reminders = slots,
                         isCompleted = obj.optBoolean("isCompleted", false),
                         isImportant = obj.optBoolean("isImportant", false),
-                        completedDate = if (completedDateStr.isNotEmpty()) LocalDate.parse(completedDateStr) else null
+                        completedDate = if (completedDateStr.isNotEmpty()) LocalDate.parse(completedDateStr) else null,
+                        repeatRule = repeatRule
                     )
                 )
             }

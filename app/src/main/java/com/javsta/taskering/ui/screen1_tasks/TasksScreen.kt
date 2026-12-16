@@ -1,5 +1,6 @@
 package com.javsta.taskering.ui.screen1_tasks
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -161,6 +162,12 @@ fun TasksScreen(
                                     }
                                 }
                             },
+                            onImportantToggle = {
+                                val idx = tasks.indexOf(task)
+                                if (idx != -1) {
+                                    tasks[idx] = task.copy(isImportant = !task.isImportant)
+                                }
+                            },
                             onEditRequest = { editingTask = task }
                         )
                     }
@@ -188,6 +195,12 @@ fun TasksScreen(
                                     } else {
                                         AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString)
                                     }
+                                }
+                            },
+                            onImportantToggle = {
+                                val idx = tasks.indexOf(task)
+                                if (idx != -1) {
+                                    tasks[idx] = task.copy(isImportant = !task.isImportant)
                                 }
                             },
                             onEditRequest = { editingTask = task }
@@ -354,18 +367,28 @@ fun CategoryHeader(title: String, expanded: Boolean, onToggle: () -> Unit) {
 fun TaskSwipeRow(
     task: Task,
     onCompleteToggle: () -> Unit,
+    onImportantToggle: () -> Unit,
     onEditRequest: () -> Unit
 ) {
     val pageBgColor = MaterialTheme.colorScheme.background
+    val importantRed = Color(0xFFE53935)
+
+    // Color de la barra que resalta más cuando está marcada como importante
+    val cardContainerColor = if (task.isImportant) {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+
     val swipeState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
-                SwipeToDismissBoxValue.EndToStart -> {
+                SwipeToDismissBoxValue.EndToStart -> { // Izquierda -> Completar
                     onCompleteToggle()
                     false
                 }
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    onEditRequest()
+                SwipeToDismissBoxValue.StartToEnd -> { // Derecha -> Marcar/Desmarcar importante (bandera roja)
+                    onImportantToggle()
                     false
                 }
                 else -> false
@@ -377,7 +400,7 @@ fun TaskSwipeRow(
         state = swipeState,
         backgroundContent = {
             val isLeft = swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart
-            val bgColor = if (isLeft) Color(0xFF4CAF50) else Color(0xFF1976D2)
+            val bgColor = if (isLeft) Color(0xFF4CAF50) else importantRed
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -387,7 +410,7 @@ fun TaskSwipeRow(
                 contentAlignment = if (isLeft) Alignment.CenterEnd else Alignment.CenterStart
             ) {
                 Icon(
-                    imageVector = if (isLeft) Icons.Default.Check else Icons.Default.Edit,
+                    imageVector = if (isLeft) Icons.Default.Check else Icons.Default.Flag,
                     contentDescription = null,
                     tint = Color.White
                 )
@@ -395,9 +418,12 @@ fun TaskSwipeRow(
         }
     ) {
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onEditRequest() },
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            colors = CardDefaults.cardColors(containerColor = cardContainerColor),
+            border = if (task.isImportant) BorderStroke(1.5.dp, importantRed.copy(alpha = 0.65f)) else null
         ) {
             Row(
                 modifier = Modifier
@@ -426,6 +452,7 @@ fun TaskSwipeRow(
                     Text(
                         text = task.title,
                         style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (task.isImportant) FontWeight.SemiBold else FontWeight.Normal,
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                     )
@@ -436,6 +463,15 @@ fun TaskSwipeRow(
                         text = summary,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (task.isImportant) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.Default.Flag,
+                        contentDescription = "Tarea importante",
+                        tint = importantRed,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }

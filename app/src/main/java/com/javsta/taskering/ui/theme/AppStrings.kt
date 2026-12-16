@@ -12,7 +12,7 @@ data class AppStrings(
     val navSettings: String,
     // Pantalla Tareas
     val todayLabel: String,
-    val tasksOfPrefix: String, // "Tareas del" / "Tasks for"
+    val tasksOfPrefix: String,
     val futureLabel: String,
     val addTaskDesc: String,
     val goToTodayDesc: String,
@@ -61,6 +61,7 @@ data class AppStrings(
     val languageDefault: String,
     val languageSpanish: String,
     val languageEnglish: String,
+    val calendarsTitle: String,
     val selectCalendarsButton: String,
     val calendarPermissionHint: String,
     // Alarmas y notificaciones
@@ -124,6 +125,7 @@ val SpanishStrings = AppStrings(
     languageDefault = "Por defecto",
     languageSpanish = "Español",
     languageEnglish = "Inglés",
+    calendarsTitle = "Calendarios",
     selectCalendarsButton = "Seleccionar calendarios",
     calendarPermissionHint = "Concede el permiso de calendario en la pestaña Calendario para ver tus cuentas aquí.",
     defaultReminderTitle = "Recordatorio",
@@ -186,6 +188,7 @@ val EnglishStrings = AppStrings(
     languageDefault = "Default",
     languageSpanish = "Spanish",
     languageEnglish = "English",
+    calendarsTitle = "Calendars",
     selectCalendarsButton = "Select calendars",
     calendarPermissionHint = "Grant calendar permission in the Calendar tab to see your accounts here.",
     defaultReminderTitle = "Reminder",

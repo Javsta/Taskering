@@ -18,21 +18,25 @@ import com.javsta.taskering.domain.TaskRepository
 import com.javsta.taskering.ui.screen1_tasks.TasksScreen
 import com.javsta.taskering.ui.screen2_cal.CalendarScreen
 import com.javsta.taskering.ui.screen3_config.SettingsScreen
+import com.javsta.taskering.ui.theme.LocalStrings
 
-sealed class BottomNavItem(val route: String, val label: String, val icon: ImageVector) {
-    data object Tasks : BottomNavItem("tasks", "Tareas", Icons.Default.TaskAlt)
-    data object Calendar : BottomNavItem("calendar", "Calendario", Icons.Default.DateRange)
-    data object Settings : BottomNavItem("settings", "Configuración", Icons.Default.Settings)
+sealed class BottomNavItem(val route: String, val icon: ImageVector) {
+    data object Tasks : BottomNavItem("tasks", Icons.Default.TaskAlt)
+    data object Calendar : BottomNavItem("calendar", Icons.Default.DateRange)
+    data object Settings : BottomNavItem("settings", Icons.Default.Settings)
 }
 
 @Composable
 fun MainAppScaffold(
     themeMode: Int,
     onThemeChange: (Int) -> Unit,
+    languageMode: Int,
+    onLanguageChange: (Int) -> Unit,
     accentColors: List<Color>,
     selectedAccentIndex: Int,
     onAccentSelected: (Int) -> Unit
 ) {
+    val strings = LocalStrings.current
     val navController = rememberNavController()
     val items = listOf(BottomNavItem.Tasks, BottomNavItem.Calendar, BottomNavItem.Settings)
     val tasks = TaskRepository.tasks
@@ -47,9 +51,14 @@ fun MainAppScaffold(
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = navBackStackEntry?.destination?.route
                 items.forEach { item ->
+                    val label = when (item) {
+                        BottomNavItem.Tasks -> strings.navTasks
+                        BottomNavItem.Calendar -> strings.navCalendar
+                        BottomNavItem.Settings -> strings.navSettings
+                    }
                     NavigationBarItem(
-                        icon = { Icon(item.icon, contentDescription = item.label) },
-                        label = { Text(item.label) },
+                        icon = { Icon(item.icon, contentDescription = label) },
+                        label = { Text(label) },
                         selected = currentRoute == item.route,
                         onClick = {
                             navController.navigate(item.route) {
@@ -94,6 +103,8 @@ fun MainAppScaffold(
                 SettingsScreen(
                     selectedTheme = themeMode,
                     onThemeSelected = onThemeChange,
+                    selectedLanguage = languageMode,
+                    onLanguageSelected = onLanguageChange,
                     accentColors = accentColors,
                     selectedAccentIndex = selectedAccentIndex,
                     onAccentSelected = onAccentSelected,

@@ -14,7 +14,8 @@ data class Task(
     val id: Long = System.currentTimeMillis(),
     val title: String,
     val reminders: List<ReminderSlot>,
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    val isImportant: Boolean = false
 ) {
     val primaryDate: LocalDate
         get() = reminders.minByOrNull { it.date.atTime(it.time) }?.date ?: LocalDate.now()

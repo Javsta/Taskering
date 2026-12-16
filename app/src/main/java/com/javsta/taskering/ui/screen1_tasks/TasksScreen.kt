@@ -36,6 +36,11 @@ import com.javsta.taskering.ui.theme.LocalStrings
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.coroutines.delay
 
 @Composable
 fun TasksScreen(
@@ -521,6 +526,10 @@ fun MultiReminderDialog(
     onConfirm: (String, List<ReminderSlot>, RepeatRule?) -> Unit
 ) {
     val strings = LocalStrings.current
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
     var step by remember { mutableIntStateOf(1) }
     var showRepeatDialog by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf(initialTask?.title ?: "") }
@@ -541,6 +550,20 @@ fun MultiReminderDialog(
         is24Hour = true
     )
 
+    LaunchedEffect(step) {
+        when (step) {
+            1 -> {
+                delay(100)
+                focusRequester.requestFocus()
+                keyboardController?.show()
+            }
+            2 -> {
+                focusManager.clearFocus()
+                keyboardController?.hide()
+            }
+        }
+    }
+
     when (step) {
         1 -> {
             AlertDialog(
@@ -552,16 +575,31 @@ fun MultiReminderDialog(
                         onValueChange = { title = it },
                         label = { Text(strings.taskNameLabel) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
                     )
                 },
                 confirmButton = {
                     TextButton(
-                        onClick = { if (title.isNotBlank()) step = 2 },
+                        onClick = {
+                            if (title.isNotBlank()) {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                                step = 2
+                            }
+                        },
                         enabled = title.isNotBlank()
                     ) { Text(strings.nextButton) }
                 },
-                dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancelButton) } }
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            keyboardController?.hide()
+                            onDismiss()
+                        }
+                    ) { Text(strings.cancelButton) }
+                }
             )
         }
 
@@ -585,23 +623,30 @@ fun MultiReminderDialog(
                 onDismissRequest = onDismiss,
                 title = { Text(title) },
                 text = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    ) {
                         TimePicker(state = timePickerState)
 
+                        // Botones superiores más compactos
                         FilledTonalButton(
                             onClick = { showRepeatDialog = true },
-                            modifier = Modifier.fillMaxWidth()
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(36.dp)
                         ) {
-                            Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.repeatReminderButton)
+                            Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(strings.repeatReminderButton, fontSize = 12.sp)
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Button(
                                 onClick = {
@@ -612,14 +657,16 @@ fun MultiReminderDialog(
                                         reminderList.add(ReminderSlot(date = d, time = t))
                                     }
                                 },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                modifier = Modifier.weight(1f)
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp)
                             ) {
-                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = strings.addReminderButton,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
@@ -636,14 +683,16 @@ fun MultiReminderDialog(
                                     }
                                     step = 2
                                 },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                modifier = Modifier.weight(1f)
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp)
                             ) {
-                                Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = strings.addAnotherButton,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
@@ -651,6 +700,7 @@ fun MultiReminderDialog(
                             }
                         }
 
+                        // Recordatorios confirmados con letra más grande
                         if (repeatRule?.isInfinite == true) {
                             val rule = repeatRule!!
                             val freqName = when (rule.frequency) {
@@ -659,7 +709,7 @@ fun MultiReminderDialog(
                                 RepeatFrequency.MONTHLY -> strings.repeatMonthly
                                 RepeatFrequency.YEARLY -> strings.repeatYearly
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -667,46 +717,54 @@ fun MultiReminderDialog(
                             ) {
                                 Text(
                                     text = "∞ $freqName (${strings.repeatInfiniteBadge}) • %02d:%02d".format(rule.time.hour, rule.time.minute),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f)
                                 )
                                 IconButton(
                                     onClick = { repeatRule = null },
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(28.dp)
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = strings.removeDesc, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Close, contentDescription = strings.removeDesc, modifier = Modifier.size(18.dp))
                                 }
                             }
                         } else if (reminderList.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = strings.confirmedReminders(reminderList.size),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.align(Alignment.Start)
                             )
+                            Spacer(modifier = Modifier.height(4.dp))
                             reminderList.take(4).forEach { slot ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 2.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = "${slot.date} • %02d:%02d".format(slot.time.hour, slot.time.minute),
-                                        style = MaterialTheme.typography.bodySmall
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium
                                     )
                                     IconButton(
                                         onClick = { reminderList.remove(slot) },
-                                        modifier = Modifier.size(24.dp)
+                                        modifier = Modifier.size(28.dp)
                                     ) {
-                                        Icon(Icons.Default.Close, contentDescription = strings.removeDesc, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.Close, contentDescription = strings.removeDesc, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
                             if (reminderList.size > 4) {
                                 Text(
                                     text = strings.andMoreReminders(reminderList.size - 4),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.align(Alignment.Start)
                                 )
                             }
                         }

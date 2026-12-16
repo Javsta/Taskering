@@ -1,7 +1,7 @@
 package com.javsta.taskering
 
 import android.Manifest
-import android.graphics.Color
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.Color
 import com.javsta.taskering.ui.navigation.MainAppScaffold
 
 class MainActivity : ComponentActivity() {
@@ -27,34 +28,69 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var themeMode by remember { mutableIntStateOf(0) }
+            // Índice de color seleccionado (0 = Morado predeterminado)
+            var selectedAccentIndex by remember { mutableIntStateOf(0) }
+
+            val accentColors = listOf(
+                Color(0xFF6750A4), // 0: Morado (Predeterminado)
+                Color(0xFF1976D2), // 1: Azul
+                Color(0xFF2E7D32), // 2: Verde
+                Color(0xFFD32F2F), // 3: Rojo
+                Color(0xFFEF6C00), // 4: Naranja
+                Color(0xFFC2185B), // 5: Rosa
+                Color(0xFF00838F), // 6: Turquesa
+                Color(0xFFF9A825)  // 7: Dorado / Ámbar
+            )
+            val activeAccent = accentColors.getOrElse(selectedAccentIndex) { accentColors[0] }
+
             val darkTheme = when (themeMode) {
                 1 -> false
                 2 -> true
                 else -> isSystemInDarkTheme()
             }
 
-            // Hace que la app cubra la barra superior e inferior en pantalla completa
             LaunchedEffect(darkTheme) {
                 enableEdgeToEdge(
                     statusBarStyle = if (darkTheme) {
-                        SystemBarStyle.dark(Color.TRANSPARENT)
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
                     } else {
-                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                     },
                     navigationBarStyle = if (darkTheme) {
-                        SystemBarStyle.dark(Color.TRANSPARENT)
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
                     } else {
-                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                     }
                 )
             }
 
-            MaterialTheme(
-                colorScheme = if (darkTheme) darkColorScheme() else lightColorScheme()
-            ) {
+            val colorScheme = if (darkTheme) {
+                darkColorScheme(
+                    primary = activeAccent,
+                    onPrimary = Color.White,
+                    primaryContainer = activeAccent.copy(alpha = 0.28f),
+                    onPrimaryContainer = Color.White,
+                    secondary = activeAccent,
+                    secondaryContainer = activeAccent.copy(alpha = 0.22f)
+                )
+            } else {
+                lightColorScheme(
+                    primary = activeAccent,
+                    onPrimary = Color.White,
+                    primaryContainer = activeAccent.copy(alpha = 0.16f),
+                    onPrimaryContainer = activeAccent,
+                    secondary = activeAccent,
+                    secondaryContainer = activeAccent.copy(alpha = 0.14f)
+                )
+            }
+
+            MaterialTheme(colorScheme = colorScheme) {
                 MainAppScaffold(
                     themeMode = themeMode,
-                    onThemeChange = { themeMode = it }
+                    onThemeChange = { themeMode = it },
+                    accentColors = accentColors,
+                    selectedAccentIndex = selectedAccentIndex,
+                    onAccentSelected = { selectedAccentIndex = it }
                 )
             }
         }

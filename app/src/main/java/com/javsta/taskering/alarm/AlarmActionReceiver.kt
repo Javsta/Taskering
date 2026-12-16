@@ -12,7 +12,7 @@ class AlarmActionReceiver : BroadcastReceiver() {
         val alarmId = intent.getIntExtra("ALARM_ID", -1)
 
         if (taskId != -1L && alarmId != -1) {
-            TaskRepository.completeReminderSlot(taskId, alarmId)
+            TaskRepository.completeReminderSlot(context, taskId, alarmId)
         }
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

@@ -6,9 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -27,15 +29,13 @@ import androidx.compose.ui.unit.sp
 import com.javsta.taskering.alarm.AlarmScheduler
 import com.javsta.taskering.domain.TaskRepository
 import com.javsta.taskering.domain.model.ReminderSlot
+import com.javsta.taskering.domain.model.RepeatFrequency
+import com.javsta.taskering.domain.model.RepeatRule
 import com.javsta.taskering.domain.model.Task
 import com.javsta.taskering.ui.theme.LocalStrings
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-
-enum class RepeatFrequency {
-    DAILY, WEEKLY, MONTHLY, YEARLY
-}
 
 @Composable
 fun TasksScreen(
@@ -53,11 +53,16 @@ fun TasksScreen(
     val today = LocalDate.now()
 
     val selectedDayTasks = tasks.filter { task ->
-        task.reminders.any { it.date == selectedDate }
+        task.reminders.any { it.date == selectedDate } ||
+                (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(selectedDate))
     }
     val futureTasks = tasks.filter { task ->
-        task.reminders.none { it.date == selectedDate } &&
-                task.reminders.any { it.date.isAfter(selectedDate) }
+        val isOnSelected = task.reminders.any { it.date == selectedDate } ||
+                (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(selectedDate))
+        !isOnSelected && (
+                task.reminders.any { it.date.isAfter(selectedDate) } ||
+                        (task.repeatRule?.isInfinite == true && task.repeatRule.nextDateAfter(selectedDate).isAfter(selectedDate))
+                )
     }
 
     val monthShort3 = selectedDate.month
@@ -207,8 +212,8 @@ fun TasksScreen(
             initialTask = null,
             initialDate = selectedDate,
             onDismiss = { showAddDialog = false },
-            onConfirm = { title, slots ->
-                val newTask = Task(title = title, reminders = slots)
+            onConfirm = { title, slots, repeatRule ->
+                val newTask = Task(title = title, reminders = slots, repeatRule = repeatRule)
                 TaskRepository.addTask(context, newTask)
                 AlarmScheduler.scheduleTaskAlarms(context, newTask, soundUriString, strings.isEnglish)
                 showAddDialog = false
@@ -221,9 +226,9 @@ fun TasksScreen(
             initialTask = taskToEdit,
             initialDate = selectedDate,
             onDismiss = { editingTask = null },
-            onConfirm = { title, slots ->
+            onConfirm = { title, slots, repeatRule ->
                 AlarmScheduler.cancelTaskAlarms(context, taskToEdit)
-                val updated = taskToEdit.copy(title = title, reminders = slots)
+                val updated = taskToEdit.copy(title = title, reminders = slots, repeatRule = repeatRule)
                 TaskRepository.updateTask(context, updated)
                 if (!updated.isCompleted) {
                     AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
@@ -254,7 +259,10 @@ fun WeeklyStripHeader(
         weekDays.forEach { date ->
             val isSelected = date == selectedDate
             val isToday = date == today
-            val taskCountForDay = tasks.count { task -> task.reminders.any { it.date == date } }
+            val taskCountForDay = tasks.count { task ->
+                task.reminders.any { it.date == date } ||
+                        (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(date))
+            }
 
             val containerColor = when {
                 isSelected -> MaterialTheme.colorScheme.primary
@@ -443,8 +451,19 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                     )
-                    val summary = task.reminders.joinToString(" | ") {
-                        "${it.date} %02d:%02d".format(it.time.hour, it.time.minute)
+                    val summary = if (task.repeatRule?.isInfinite == true) {
+                        val rule = task.repeatRule
+                        val freqName = when (rule.frequency) {
+                            RepeatFrequency.DAILY -> strings.repeatDaily
+                            RepeatFrequency.WEEKLY -> strings.repeatWeekly
+                            RepeatFrequency.MONTHLY -> strings.repeatMonthly
+                            RepeatFrequency.YEARLY -> strings.repeatYearly
+                        }
+                        "∞ $freqName • %02d:%02d".format(rule.time.hour, rule.time.minute)
+                    } else {
+                        task.reminders.joinToString(" | ") {
+                            "${it.date} %02d:%02d".format(it.time.hour, it.time.minute)
+                        }
                     }
                     Text(
                         text = summary,
@@ -472,12 +491,13 @@ fun MultiReminderDialog(
     initialTask: Task?,
     initialDate: LocalDate,
     onDismiss: () -> Unit,
-    onConfirm: (String, List<ReminderSlot>) -> Unit
+    onConfirm: (String, List<ReminderSlot>, RepeatRule?) -> Unit
 ) {
     val strings = LocalStrings.current
     var step by remember { mutableIntStateOf(1) }
     var showRepeatDialog by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf(initialTask?.title ?: "") }
+    var repeatRule by remember { mutableStateOf(initialTask?.repeatRule) }
     val reminderList = remember {
         mutableStateListOf<ReminderSlot>().apply {
             if (initialTask != null) addAll(initialTask.reminders)
@@ -552,7 +572,6 @@ fun MultiReminderDialog(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // Fila con "Añadir" y "Añadir otro" en una sola línea
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -605,7 +624,33 @@ fun MultiReminderDialog(
                             }
                         }
 
-                        if (reminderList.isNotEmpty()) {
+                        if (repeatRule?.isInfinite == true) {
+                            val rule = repeatRule!!
+                            val freqName = when (rule.frequency) {
+                                RepeatFrequency.DAILY -> strings.repeatDaily
+                                RepeatFrequency.WEEKLY -> strings.repeatWeekly
+                                RepeatFrequency.MONTHLY -> strings.repeatMonthly
+                                RepeatFrequency.YEARLY -> strings.repeatYearly
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "∞ $freqName (${strings.repeatInfiniteBadge}) • %02d:%02d".format(rule.time.hour, rule.time.minute),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                IconButton(
+                                    onClick = { repeatRule = null },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = strings.removeDesc, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        } else if (reminderList.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = strings.confirmedReminders(reminderList.size),
@@ -653,7 +698,7 @@ fun MultiReminderDialog(
                                 }
                             }
                             if (title.isNotBlank() && finalSlots.isNotEmpty()) {
-                                onConfirm(title, finalSlots)
+                                onConfirm(title, finalSlots, repeatRule)
                             }
                         }
                     ) { Text(strings.saveButton) }
@@ -666,20 +711,32 @@ fun MultiReminderDialog(
     if (showRepeatDialog) {
         RepeatConfigDialog(
             onDismiss = { showRepeatDialog = false },
-            onApplyRepeat = { frequency, eventCount ->
+            onApplyRepeat = { frequency, isInfinite, eventCount ->
                 val millis = datePickerState.selectedDateMillis ?: System.currentTimeMillis()
                 val baseDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
                 val time = LocalTime.of(timePickerState.hour, timePickerState.minute)
 
-                for (i in 0 until eventCount) {
-                    val nextDate = when (frequency) {
-                        RepeatFrequency.DAILY -> baseDate.plusDays(i.toLong())
-                        RepeatFrequency.WEEKLY -> baseDate.plusWeeks(i.toLong())
-                        RepeatFrequency.MONTHLY -> baseDate.plusMonths(i.toLong())
-                        RepeatFrequency.YEARLY -> baseDate.plusYears(i.toLong())
-                    }
-                    if (reminderList.none { it.date == nextDate && it.time == time }) {
-                        reminderList.add(ReminderSlot(date = nextDate, time = time))
+                if (isInfinite) {
+                    reminderList.clear()
+                    reminderList.add(ReminderSlot(date = baseDate, time = time))
+                    repeatRule = RepeatRule(
+                        frequency = frequency,
+                        baseDate = baseDate,
+                        time = time,
+                        isInfinite = true
+                    )
+                } else {
+                    repeatRule = null
+                    for (i in 0 until eventCount) {
+                        val nextDate = when (frequency) {
+                            RepeatFrequency.DAILY -> baseDate.plusDays(i.toLong())
+                            RepeatFrequency.WEEKLY -> baseDate.plusWeeks(i.toLong())
+                            RepeatFrequency.MONTHLY -> baseDate.plusMonths(i.toLong())
+                            RepeatFrequency.YEARLY -> baseDate.plusYears(i.toLong())
+                        }
+                        if (reminderList.none { it.date == nextDate && it.time == time }) {
+                            reminderList.add(ReminderSlot(date = nextDate, time = time))
+                        }
                     }
                 }
                 showRepeatDialog = false
@@ -691,17 +748,21 @@ fun MultiReminderDialog(
 @Composable
 fun RepeatConfigDialog(
     onDismiss: () -> Unit,
-    onApplyRepeat: (RepeatFrequency, Int) -> Unit
+    onApplyRepeat: (RepeatFrequency, Boolean, Int) -> Unit
 ) {
     val strings = LocalStrings.current
     var selectedFrequency by remember { mutableStateOf(RepeatFrequency.DAILY) }
+    var isInfinite by remember { mutableStateOf(false) }
     var countText by remember { mutableStateOf("5") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(strings.repeatDialogTitle) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(strings.frequencyLabel, style = MaterialTheme.typography.labelLarge)
                 RepeatFrequency.entries.forEach { freq ->
                     val label = when (freq) {
@@ -724,26 +785,64 @@ fun RepeatConfigDialog(
                         Text(label)
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = countText,
-                    onValueChange = { input ->
-                        if (input.all { it.isDigit() } && input.length <= 3) {
-                            countText = input
-                        }
-                    },
-                    label = { Text(strings.eventCountLabel) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+
+                Text(strings.repeatModeLabel, style = MaterialTheme.typography.labelLarge)
+
+                // Opción 1: Repetir por número de eventos
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { isInfinite = false }
+                ) {
+                    RadioButton(
+                        selected = !isInfinite,
+                        onClick = { isInfinite = false }
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(strings.repeatByCountOption)
+                }
+
+                if (!isInfinite) {
+                    OutlinedTextField(
+                        value = countText,
+                        onValueChange = { input ->
+                            if (input.all { it.isDigit() } && input.length <= 3) {
+                                countText = input
+                            }
+                        },
+                        label = { Text(strings.eventCountLabel) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, bottom = 4.dp)
+                    )
+                }
+
+                // Opción 2: Repetir infinitamente
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { isInfinite = true }
+                ) {
+                    RadioButton(
+                        selected = isInfinite,
+                        onClick = { isInfinite = true }
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(strings.repeatInfiniteOption)
+                }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
                     val count = countText.toIntOrNull()?.coerceIn(1, 365) ?: 1
-                    onApplyRepeat(selectedFrequency, count)
+                    onApplyRepeat(selectedFrequency, isInfinite, count)
                 }
             ) { Text(strings.applyButton) }
         },

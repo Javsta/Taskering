@@ -7,10 +7,16 @@ import android.content.Intent
 import android.os.Build
 import com.javsta.taskering.domain.model.Task
 import java.time.ZoneId
+import java.util.Locale
 
 object AlarmScheduler {
 
-    fun scheduleTaskAlarms(context: Context, task: Task, soundUriString: String?) {
+    fun scheduleTaskAlarms(
+        context: Context,
+        task: Task,
+        soundUriString: String?,
+        isEnglish: Boolean = Locale.getDefault().language != "es"
+    ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         task.reminders.filter { !it.isDone }.forEach { slot ->
@@ -26,6 +32,7 @@ object AlarmScheduler {
                 putExtra("TASK_TITLE", task.title)
                 putExtra("ALARM_ID", slot.id)
                 putExtra("SOUND_URI", soundUriString)
+                putExtra("IS_ENGLISH", isEnglish)
             }
 
             val pendingIntent = PendingIntent.getBroadcast(

@@ -16,6 +16,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import com.javsta.taskering.ui.navigation.MainAppScaffold
+import com.javsta.taskering.ui.theme.EnglishStrings
+import com.javsta.taskering.ui.theme.LocalStrings
+import com.javsta.taskering.ui.theme.SpanishStrings
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,8 +32,19 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var themeMode by remember { mutableIntStateOf(0) }
-            // Índice de color seleccionado (0 = Morado predeterminado)
+            // 0 = Por defecto, 1 = Español, 2 = Inglés
+            var languageMode by remember { mutableIntStateOf(0) }
             var selectedAccentIndex by remember { mutableIntStateOf(0) }
+
+            val activeStrings = remember(languageMode) {
+                when (languageMode) {
+                    1 -> SpanishStrings
+                    2 -> EnglishStrings
+                    else -> {
+                        if (Locale.getDefault().language == "es") SpanishStrings else EnglishStrings
+                    }
+                }
+            }
 
             val accentColors = listOf(
                 Color(0xFF6750A4), // 0: Morado (Predeterminado)
@@ -84,14 +99,18 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            MaterialTheme(colorScheme = colorScheme) {
-                MainAppScaffold(
-                    themeMode = themeMode,
-                    onThemeChange = { themeMode = it },
-                    accentColors = accentColors,
-                    selectedAccentIndex = selectedAccentIndex,
-                    onAccentSelected = { selectedAccentIndex = it }
-                )
+            CompositionLocalProvider(LocalStrings provides activeStrings) {
+                MaterialTheme(colorScheme = colorScheme) {
+                    MainAppScaffold(
+                        themeMode = themeMode,
+                        onThemeChange = { themeMode = it },
+                        languageMode = languageMode,
+                        onLanguageChange = { languageMode = it },
+                        accentColors = accentColors,
+                        selectedAccentIndex = selectedAccentIndex,
+                        onAccentSelected = { selectedAccentIndex = it }
+                    )
+                }
             }
         }
     }

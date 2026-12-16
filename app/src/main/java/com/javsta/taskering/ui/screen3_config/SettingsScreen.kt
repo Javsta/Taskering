@@ -13,9 +13,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -29,12 +32,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.javsta.taskering.ui.screen2_cal.fetchAvailableCalendars
+import com.javsta.taskering.ui.theme.LocalStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     selectedTheme: Int, // 0 = Automático (Izquierda), 2 = Oscuro (Centro), 1 = Claro (Derecha)
     onThemeSelected: (Int) -> Unit,
+    selectedLanguage: Int, // 0 = Por defecto, 1 = Español, 2 = Inglés
+    onLanguageSelected: (Int) -> Unit,
     accentColors: List<Color>,
     selectedAccentIndex: Int,
     onAccentSelected: (Int) -> Unit,
@@ -45,12 +51,20 @@ fun SettingsScreen(
     onInitCalendars: (List<Long>) -> Unit
 ) {
     val context = LocalContext.current
+    val strings = LocalStrings.current
     var calendarsExpanded by remember { mutableStateOf(false) }
+    var languageMenuExpanded by remember { mutableStateOf(false) }
 
     val themeSegments = listOf(
-        Pair("Automático", 0),
-        Pair("Oscuro", 2),
-        Pair("Claro", 1)
+        Pair(strings.themeAuto, 0),
+        Pair(strings.themeDark, 2),
+        Pair(strings.themeLight, 1)
+    )
+
+    val languageOptions = listOf(
+        strings.languageDefault,
+        strings.languageSpanish,
+        strings.languageEnglish
     )
 
     val availableCalendars = remember { fetchAvailableCalendars(context) }
@@ -64,12 +78,12 @@ fun SettingsScreen(
         RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
     }
 
-    val soundName = remember(selectedSoundUri) {
+    val soundName = remember(selectedSoundUri, strings) {
         val activeUri = if (!selectedSoundUri.isNullOrEmpty()) Uri.parse(selectedSoundUri) else defaultNotificationUri
         if (activeUri != null) {
-            RingtoneManager.getRingtone(context, activeUri)?.getTitle(context) ?: "Notificación por defecto"
+            RingtoneManager.getRingtone(context, activeUri)?.getTitle(context) ?: strings.defaultNotificationSound
         } else {
-            "Notificación por defecto"
+            strings.defaultNotificationSound
         }
     }
 
@@ -86,13 +100,14 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text("Configuración", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(strings.settingsTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(16.dp))
 
         // Modo de pantalla: Automático / Oscuro / Claro
-        Text("Apariencia", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(strings.appearanceTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             themeSegments.forEachIndexed { index, (label, modeValue) ->
@@ -107,8 +122,8 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Sección Temas: 8 cuadros organizados en columnas de 4 (2 filas x 4 columnas)
-        Text("Temas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        // Sección Temas: 8 cuadros organizados en columnas de 4
+        Text(strings.themesColorTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             accentColors.chunked(4).forEachIndexed { rowIndex, rowColors ->
@@ -136,7 +151,7 @@ fun SettingsScreen(
                             if (isSelected) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = "Tema seleccionado",
+                                    contentDescription = strings.selectedThemeDesc,
                                     tint = Color.White,
                                     modifier = Modifier.size(24.dp)
                                 )
@@ -150,14 +165,14 @@ fun SettingsScreen(
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
         // Sonido de notificación
-        Text("Notificaciones", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(strings.notificationsTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(
             onClick = {
                 val currentUri = if (!selectedSoundUri.isNullOrEmpty()) Uri.parse(selectedSoundUri) else defaultNotificationUri
                 val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
                     putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Sonido de notificación")
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, strings.notificationPickerTitle)
                     putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, currentUri)
                     putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultNotificationUri)
                 }
@@ -165,7 +180,42 @@ fun SettingsScreen(
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Sonido de notificación: $soundName")
+            Text(strings.notificationSoundButton(soundName))
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+
+        // Apartado Idioma debajo de Notificaciones
+        Text(strings.languageTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { languageMenuExpanded = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(languageOptions.getOrElse(selectedLanguage) { strings.languageDefault })
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                }
+            }
+            DropdownMenu(
+                expanded = languageMenuExpanded,
+                onDismissRequest = { languageMenuExpanded = false }
+            ) {
+                languageOptions.forEachIndexed { index, label ->
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        onClick = {
+                            onLanguageSelected(index)
+                            languageMenuExpanded = false
+                        }
+                    )
+                }
+            }
         }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
@@ -180,7 +230,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Seleccionar calendarios")
+                Text(strings.selectCalendarsButton)
                 Icon(
                     imageVector = if (calendarsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = null
@@ -191,17 +241,17 @@ fun SettingsScreen(
         AnimatedVisibility(visible = calendarsExpanded) {
             if (availableCalendars.isEmpty()) {
                 Text(
-                    text = "Concede el permiso de calendario en la pestaña Calendario para ver tus cuentas aquí.",
+                    text = strings.calendarPermissionHint,
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Gray,
                     modifier = Modifier.padding(top = 8.dp)
                 )
             } else {
-                LazyColumn(
+                Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.padding(top = 8.dp)
                 ) {
-                    items(availableCalendars) { cal ->
+                    availableCalendars.forEach { cal ->
                         val isChecked = selectedCalendarIds.contains(cal.id)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

@@ -7,6 +7,10 @@ import com.javsta.taskering.domain.model.ReminderSlot
 import com.javsta.taskering.domain.model.RepeatFrequency
 import com.javsta.taskering.domain.model.RepeatRule
 import com.javsta.taskering.domain.model.Task
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -15,6 +19,8 @@ import java.time.LocalTime
 object TaskRepository {
     private const val PREFS_NAME = "taskering_storage"
     private const val KEY_TASKS = "saved_tasks_json"
+
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val tasks = mutableStateListOf<Task>()
     private var isLoaded = false
@@ -30,7 +36,7 @@ object TaskRepository {
     fun addTask(context: Context, task: Task) {
         init(context)
         tasks.add(task)
-        saveToDisk(context.applicationContext)
+        saveToDiskAsync(context.applicationContext)
     }
 
     fun updateTask(context: Context, updatedTask: Task) {
@@ -38,7 +44,7 @@ object TaskRepository {
         val idx = tasks.indexOfFirst { it.id == updatedTask.id }
         if (idx != -1) {
             tasks[idx] = updatedTask
-            saveToDisk(context.applicationContext)
+            saveToDiskAsync(context.applicationContext)
         }
     }
 
@@ -53,7 +59,7 @@ object TaskRepository {
             completedDate = if (newCompleted) LocalDate.now() else null
         )
         tasks[idx] = updated
-        saveToDisk(context.applicationContext)
+        saveToDiskAsync(context.applicationContext)
         return updated
     }
 
@@ -63,7 +69,7 @@ object TaskRepository {
         if (idx != -1) {
             val current = tasks[idx]
             tasks[idx] = current.copy(isImportant = !current.isImportant)
-            saveToDisk(context.applicationContext)
+            saveToDiskAsync(context.applicationContext)
         }
     }
 
@@ -79,7 +85,6 @@ object TaskRepository {
             if (slot.id == reminderId) slot.copy(isDone = true) else slot
         }.toMutableList()
 
-        // Si es repetición infinita, asegura que el siguiente evento futuro quede creado y programado
         val rule = task.repeatRule
         if (rule != null && rule.isInfinite) {
             val nextDate = rule.nextDateAfter(targetSlot.date)
@@ -99,16 +104,13 @@ object TaskRepository {
             completedDate = if (nowCompleted) LocalDate.now() else task.completedDate
         )
         tasks[index] = updatedTask
-        saveToDisk(context.applicationContext)
+        saveToDiskAsync(context.applicationContext)
 
         if (rule != null && rule.isInfinite) {
             AlarmScheduler.scheduleTaskAlarms(context.applicationContext, updatedTask, null)
         }
     }
 
-    /**
-     * Genera y programa la siguiente ocurrencia cuando suena una alarma con repetición infinita.
-     */
     fun scheduleNextInfiniteOccurrence(
         context: Context,
         taskId: Long,
@@ -130,15 +132,11 @@ object TaskRepository {
             updatedReminders.add(ReminderSlot(date = nextDate, time = rule.time))
             val updatedTask = task.copy(reminders = updatedReminders)
             tasks[index] = updatedTask
-            saveToDisk(context.applicationContext)
+            saveToDiskAsync(context.applicationContext)
             AlarmScheduler.scheduleTaskAlarms(context.applicationContext, updatedTask, soundUriString, isEnglish)
         }
     }
 
-    /**
-     * Conserva los recordatorios completados durante el día actual y los limpia
-     * al comenzar un nuevo día, reiniciando las tareas con repetición infinita.
-     */
     fun cleanupPreviousDayCompleted(context: Context) {
         val today = LocalDate.now()
         var changed = false
@@ -206,49 +204,52 @@ object TaskRepository {
         }
 
         if (changed) {
-            saveToDisk(context.applicationContext)
+            saveToDiskAsync(context.applicationContext)
         }
     }
 
-    private fun saveToDisk(context: Context) {
-        val jsonArray = JSONArray()
-        for (task in tasks) {
-            val taskObj = JSONObject().apply {
-                put("id", task.id)
-                put("title", task.title)
-                put("isCompleted", task.isCompleted)
-                put("isImportant", task.isImportant)
-                put("completedDate", task.completedDate?.toString() ?: "")
-                val remindersArr = JSONArray()
-                for (slot in task.reminders) {
-                    remindersArr.put(
-                        JSONObject().apply {
-                            put("id", slot.id)
-                            put("date", slot.date.toString())
-                            put("time", slot.time.toString())
-                            put("isDone", slot.isDone)
-                        }
-                    )
+    private fun saveToDiskAsync(context: Context) {
+        val snapshot = tasks.toList()
+        ioScope.launch {
+            val jsonArray = JSONArray()
+            for (task in snapshot) {
+                val taskObj = JSONObject().apply {
+                    put("id", task.id)
+                    put("title", task.title)
+                    put("isCompleted", task.isCompleted)
+                    put("isImportant", task.isImportant)
+                    put("completedDate", task.completedDate?.toString() ?: "")
+                    val remindersArr = JSONArray()
+                    for (slot in task.reminders) {
+                        remindersArr.put(
+                            JSONObject().apply {
+                                put("id", slot.id)
+                                put("date", slot.date.toString())
+                                put("time", slot.time.toString())
+                                put("isDone", slot.isDone)
+                            }
+                        )
+                    }
+                    put("reminders", remindersArr)
+                    task.repeatRule?.let { rule ->
+                        put(
+                            "repeatRule",
+                            JSONObject().apply {
+                                put("frequency", rule.frequency.name)
+                                put("baseDate", rule.baseDate.toString())
+                                put("time", rule.time.toString())
+                                put("isInfinite", rule.isInfinite)
+                            }
+                        )
+                    }
                 }
-                put("reminders", remindersArr)
-                task.repeatRule?.let { rule ->
-                    put(
-                        "repeatRule",
-                        JSONObject().apply {
-                            put("frequency", rule.frequency.name)
-                            put("baseDate", rule.baseDate.toString())
-                            put("time", rule.time.toString())
-                            put("isInfinite", rule.isInfinite)
-                        }
-                    )
-                }
+                jsonArray.put(taskObj)
             }
-            jsonArray.put(taskObj)
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_TASKS, jsonArray.toString())
+                .apply()
         }
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_TASKS, jsonArray.toString())
-            .apply()
     }
 
     private fun loadFromDisk(context: Context) {

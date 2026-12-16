@@ -550,6 +550,27 @@ fun MultiReminderDialog(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         TimePicker(state = timePickerState)
 
+                        // 1. Arriba: Botón "Añadir otro recordatorio"
+                        OutlinedButton(
+                            onClick = {
+                                val millis = datePickerState.selectedDateMillis
+                                if (millis != null && reminderList.isEmpty()) {
+                                    val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                    val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                                    reminderList.add(ReminderSlot(date = d, time = t))
+                                }
+                                step = 2
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Añadir otro recordatorio")
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // 2. Abajo: Fila con "Aceptar" (izquierda) y "Repetir" (derecha)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -579,26 +600,6 @@ fun MultiReminderDialog(
                                 Text("Repetir")
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        OutlinedButton(
-                            onClick = {
-                                val millis = datePickerState.selectedDateMillis
-                                if (millis != null && reminderList.isEmpty()) {
-                                    val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                                    val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
-                                    reminderList.add(ReminderSlot(date = d, time = t))
-                                }
-                                step = 2
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Añadir otro recordatorio")
-                        }
-
                         if (reminderList.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(

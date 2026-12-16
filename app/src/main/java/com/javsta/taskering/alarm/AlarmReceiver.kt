@@ -11,6 +11,8 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.javsta.taskering.R
+import com.javsta.taskering.domain.TaskRepository
+import java.time.LocalDate
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -24,6 +26,16 @@ class AlarmReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra("TASK_TITLE") ?: defaultTitle
         val alarmId = intent.getIntExtra("ALARM_ID", 1001)
         val soundUri = intent.getStringExtra("SOUND_URI")
+
+        if (taskId != -1L) {
+            TaskRepository.scheduleNextInfiniteOccurrence(
+                context = context,
+                taskId = taskId,
+                triggeredDate = LocalDate.now(),
+                soundUriString = soundUri,
+                isEnglish = isEnglish
+            )
+        }
 
         val fullScreenIntent = Intent(context, AlarmActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

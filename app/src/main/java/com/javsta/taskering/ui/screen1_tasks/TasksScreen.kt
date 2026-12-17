@@ -628,26 +628,35 @@ fun MultiReminderDialog(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.verticalScroll(rememberScrollState())
                     ) {
-                        TimePicker(state = timePickerState)
-
-                        // Botones superiores más compactos
-                        FilledTonalButton(
-                            onClick = { showRepeatDialog = true },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        // Reloj digital más compacto
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(36.dp)
+                                .scale(0.85f)
                         ) {
-                            Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(strings.repeatReminderButton, fontSize = 12.sp)
+                            TimePicker(state = timePickerState)
                         }
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        // Botón superior más grande: "Repetir recordatorio"
+                        FilledTonalButton(
+                            onClick = { showRepeatDialog = true },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.repeatReminderButton, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        }
 
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Fila de botones más grandes: "Añadir" y "Añadir otro"
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
                                 onClick = {
@@ -658,16 +667,17 @@ fun MultiReminderDialog(
                                         reminderList.add(ReminderSlot(date = d, time = t))
                                     }
                                 },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(36.dp)
+                                    .height(48.dp)
                             ) {
-                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = strings.addReminderButton,
-                                    fontSize = 11.sp,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
@@ -684,16 +694,17 @@ fun MultiReminderDialog(
                                     }
                                     step = 2
                                 },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(36.dp)
+                                    .height(48.dp)
                             ) {
-                                Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = strings.addAnotherButton,
-                                    fontSize = 11.sp,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
@@ -701,7 +712,7 @@ fun MultiReminderDialog(
                             }
                         }
 
-                        // Recordatorios confirmados con letra más grande
+                        // Recordatorios confirmados
                         if (repeatRule?.isInfinite == true) {
                             val rule = repeatRule!!
                             val freqName = when (rule.frequency) {

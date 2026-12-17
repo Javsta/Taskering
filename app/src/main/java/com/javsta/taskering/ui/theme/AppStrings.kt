@@ -24,6 +24,7 @@ data class AppStrings(
     val taskNameLabel: String,
     val nextButton: String,
     val cancelButton: String,
+    val acceptButton: String,
     val saveButton: String,
     val applyButton: String,
     val repeatReminderButton: String,
@@ -74,12 +75,6 @@ data class AppStrings(
     val alarmChannelDesc: String,
     val completeAction: String,
     val closeAction: String
-    // En data class AppStrings:
-    val acceptButton: String,
-    // En SpanishStrings:
-    acceptButton = "Aceptar",
-    // En EnglishStrings:
-    acceptButton = "Accept",
 )
 
 val SpanishStrings = AppStrings(
@@ -100,6 +95,7 @@ val SpanishStrings = AppStrings(
     taskNameLabel = "Nombre de la tarea",
     nextButton = "Siguiente",
     cancelButton = "Cancelar",
+    acceptButton = "Aceptar",
     saveButton = "Guardar",
     applyButton = "Aplicar",
     repeatReminderButton = "Repetir recordatorio",
@@ -167,6 +163,7 @@ val EnglishStrings = AppStrings(
     taskNameLabel = "Task name",
     nextButton = "Next",
     cancelButton = "Cancel",
+    acceptButton = "Accept",
     saveButton = "Save",
     applyButton = "Apply",
     repeatReminderButton = "Repeat reminder",

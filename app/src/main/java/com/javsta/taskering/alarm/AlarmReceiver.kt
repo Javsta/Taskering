@@ -10,6 +10,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.javsta.taskering.MainActivity
 import com.javsta.taskering.R
 import com.javsta.taskering.domain.TaskRepository
 import java.time.LocalDate
@@ -21,6 +22,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val channelName = if (isEnglish) "Taskering Alarms" else "Alarmas de Taskering"
         val channelDesc = if (isEnglish) "Scheduled reminder notifications" else "Notificaciones de recordatorios programados"
         val completeText = if (isEnglish) "Complete" else "Completar"
+        val dismissText = if (isEnglish) "Dismiss" else "Descartar"
 
         val taskId = intent.getLongExtra("TASK_ID", -1L)
         val title = intent.getStringExtra("TASK_TITLE") ?: defaultTitle
@@ -37,6 +39,19 @@ class AlarmReceiver : BroadcastReceiver() {
             )
         }
 
+        // Intent para abrir la aplicación al tocar la notificación
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val openAppPendingIntent = PendingIntent.getActivity(
+            context,
+            alarmId + 200000,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val fullScreenIntent = Intent(context, AlarmActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("TASK_ID", taskId)
@@ -45,7 +60,6 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("SOUND_URI", soundUri)
             putExtra("IS_ENGLISH", isEnglish)
         }
-
         val fullScreenPendingIntent = PendingIntent.getActivity(
             context,
             alarmId,
@@ -53,7 +67,9 @@ class AlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        // Acción: Completar
         val completeIntent = Intent(context, AlarmActionReceiver::class.java).apply {
+            action = AlarmActionReceiver.ACTION_COMPLETE
             putExtra("TASK_ID", taskId)
             putExtra("ALARM_ID", alarmId)
         }
@@ -61,6 +77,18 @@ class AlarmReceiver : BroadcastReceiver() {
             context,
             alarmId + 50000,
             completeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // Acción: Descartar (solo cierra la notificación)
+        val dismissIntent = Intent(context, AlarmActionReceiver::class.java).apply {
+            action = AlarmActionReceiver.ACTION_DISMISS
+            putExtra("ALARM_ID", alarmId)
+        }
+        val dismissPendingIntent = PendingIntent.getBroadcast(
+            context,
+            alarmId + 100000,
+            dismissIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -93,8 +121,10 @@ class AlarmReceiver : BroadcastReceiver() {
             .setSound(effectiveUri)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setContentIntent(openAppPendingIntent)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .addAction(android.R.drawable.ic_menu_send, completeText, completePendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, dismissText, dismissPendingIntent)
             .setAutoCancel(true)
             .build()
 

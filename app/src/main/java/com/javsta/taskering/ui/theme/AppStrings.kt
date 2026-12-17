@@ -74,6 +74,12 @@ data class AppStrings(
     val alarmChannelDesc: String,
     val completeAction: String,
     val closeAction: String
+    // En data class AppStrings:
+    val acceptButton: String,
+    // En SpanishStrings:
+    acceptButton = "Aceptar",
+    // En EnglishStrings:
+    acceptButton = "Accept",
 )
 
 val SpanishStrings = AppStrings(

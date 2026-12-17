@@ -188,7 +188,7 @@ fun SettingsScreen(
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(strings.notificationSoundButton(soundName))
+            Text(soundName)
         }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))

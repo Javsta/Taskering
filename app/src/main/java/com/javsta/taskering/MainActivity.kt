@@ -48,15 +48,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val accentColors = listOf(
-                Color(0xFF6750A4), // 0: Morado
+       val accentColors = listOf(
+                Color(0xFF6750A4), // 0: Morado (Predeterminado)
                 Color(0xFF1976D2), // 1: Azul
                 Color(0xFF2E7D32), // 2: Verde
                 Color(0xFFD32F2F), // 3: Rojo
                 Color(0xFFEF6C00), // 4: Naranja
                 Color(0xFFC2185B), // 5: Rosa
                 Color(0xFF00838F), // 6: Turquesa
-                Color(0xFFF9A825)  // 7: Dorado / Ámbar
+                Color(0xFFF9A825), // 7: Dorado / Ámbar
+                Color(0xFF3949AB), // 8: Índigo (Recomendado)
+                Color(0xFF455A64)  // 9: Pizarra / Grafito (Recomendado)
             )
             val activeAccent = accentColors.getOrElse(selectedAccentIndex) { accentColors[0] }
 

@@ -68,10 +68,7 @@ jobs:
         run: gradle assembleDebug
 
       - name: Subir APK generado
-        uses: actions/upload-artifact@v4
-        with:
-          name: Taskering-Debug-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-```[cite: 11]
-
-**Ruta en el repositorio:** `.github/workflows/build_apk.yml` (o `build-apk.yml`, según cómo lo tengas nombrado en GitHub).
+     uses: actions/upload-artifact@v4
+     with:
+       name: Taskering-Debug-APK
+       path: app/build/outputs/apk/debug/app-debug.apk

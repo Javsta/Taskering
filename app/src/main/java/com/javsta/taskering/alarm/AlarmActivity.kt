@@ -2,9 +2,11 @@ package com.javsta.taskering.alarm
 
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,10 +32,17 @@ import com.javsta.taskering.domain.TaskRepository
 
 class AlarmActivity : ComponentActivity() {
     private var mediaPlayer: MediaPlayer? = null
+    private var fallbackRingtone: Ringtone? = null
+
+    private var taskIdState by mutableLongStateOf(-1L)
+    private var alarmIdState by mutableIntStateOf(-1)
+    private var titleState by mutableStateOf("Recordatorio")
+    private var isEnglishState by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -40,23 +50,17 @@ class AlarmActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             window.addFlags(
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                        WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
 
-        val isEnglish = intent.getBooleanExtra("IS_ENGLISH", false)
-        val defaultTitle = if (isEnglish) "Reminder" else "Recordatorio"
-        val completeLabel = if (isEnglish) "Complete" else "Completar"
-        val closeLabel = if (isEnglish) "Close" else "Cerrar"
-
-        val taskId = intent.getLongExtra("TASK_ID", -1L)
-        val alarmId = intent.getIntExtra("ALARM_ID", -1)
-        val taskTitle = intent.getStringExtra("TASK_TITLE") ?: defaultTitle
-        val soundUriStr = intent.getStringExtra("SOUND_URI")
-        startAlarmSound(soundUriStr)
+        applyAlarmIntent(intent)
 
         setContent {
+            val isEnglish = isEnglishState
+            val completeLabel = if (isEnglish) "Complete" else "Completar"
+            val closeLabel = if (isEnglish) "Close" else "Cerrar"
+
             MaterialTheme {
                 Box(
                     modifier = Modifier
@@ -87,7 +91,7 @@ class AlarmActivity : ComponentActivity() {
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = taskTitle,
+                            text = titleState,
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -97,10 +101,14 @@ class AlarmActivity : ComponentActivity() {
 
                         Button(
                             onClick = {
-                                if (taskId != -1L && alarmId != -1) {
-                                    TaskRepository.completeReminderSlot(applicationContext, taskId, alarmId)
+                                if (taskIdState != -1L && alarmIdState != -1) {
+                                    TaskRepository.completeReminderSlot(
+                                        applicationContext,
+                                        taskIdState,
+                                        alarmIdState
+                                    )
                                 }
-                                dismissNotificationAndClose(alarmId)
+                                dismissNotificationAndClose(alarmIdState)
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
                             modifier = Modifier
@@ -115,7 +123,7 @@ class AlarmActivity : ComponentActivity() {
                         Spacer(modifier = Modifier.height(12.dp))
 
                         OutlinedButton(
-                            onClick = { dismissNotificationAndClose(alarmId) },
+                            onClick = { dismissNotificationAndClose(alarmIdState) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
@@ -128,6 +136,22 @@ class AlarmActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyAlarmIntent(intent)
+    }
+
+    private fun applyAlarmIntent(intent: Intent) {
+        isEnglishState = intent.getBooleanExtra("IS_ENGLISH", false)
+        taskIdState = intent.getLongExtra("TASK_ID", -1L)
+        alarmIdState = intent.getIntExtra("ALARM_ID", -1)
+        val defaultTitle = if (isEnglishState) "Reminder" else "Recordatorio"
+        titleState = intent.getStringExtra("TASK_TITLE") ?: defaultTitle
+        stopAlarmSound()
+        startAlarmSound(intent.getStringExtra("SOUND_URI"))
+    }
+
     private fun dismissNotificationAndClose(alarmId: Int) {
         stopAlarmSound()
         if (alarmId != -1) {
@@ -138,39 +162,52 @@ class AlarmActivity : ComponentActivity() {
     }
 
     private fun startAlarmSound(soundUriStr: String?) {
+        val uri: Uri = if (!soundUriStr.isNullOrEmpty()) {
+            Uri.parse(soundUriStr)
+        } else {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        }
+
         try {
             val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val currentVol = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
             if (currentVol == 0) {
                 val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-                audioManager.setStreamVolume(AudioManager.STREAM_ALARM, (maxVol * 0.7).toInt().coerceAtLeast(1), 0)
-            }
-
-            val uri: Uri = if (!soundUriStr.isNullOrEmpty()) {
-                Uri.parse(soundUriStr)
-            } else {
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                audioManager.setStreamVolume(
+                    AudioManager.STREAM_ALARM,
+                    (maxVol * 0.7).toInt().coerceAtLeast(1),
+                    0
+                )
             }
 
             mediaPlayer = MediaPlayer().apply {
-                setDataSource(applicationContext, uri)
                 setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build()
                 )
+                setDataSource(applicationContext, uri)
                 isLooping = true
-                prepare()
-                start()
+                setOnPreparedListener { it.start() }
+                setOnErrorListener { _, _, _ ->
+                    playFallbackRingtone(uri)
+                    true
+                }
+                prepareAsync()
             }
         } catch (_: Exception) {
-            try {
-                val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                RingtoneManager.getRingtone(applicationContext, fallbackUri)?.play()
-            } catch (_: Exception) {
+            playFallbackRingtone(uri)
+        }
+    }
+
+    private fun playFallbackRingtone(uri: Uri) {
+        try {
+            fallbackRingtone = RingtoneManager.getRingtone(applicationContext, uri)?.apply {
+                play()
             }
+        } catch (_: Exception) {
         }
     }
 
@@ -181,6 +218,12 @@ class AlarmActivity : ComponentActivity() {
         } catch (_: Exception) {
         } finally {
             mediaPlayer = null
+        }
+        try {
+            fallbackRingtone?.stop()
+        } catch (_: Exception) {
+        } finally {
+            fallbackRingtone = null
         }
     }
 

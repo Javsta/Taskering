@@ -80,13 +80,19 @@ fun CalendarScreen(
         (1..currentMonth.lengthOfMonth()).map { currentMonth.atDay(it) }
     }
 
-    val calendarIdsSnapshot = selectedCalendarIds.toList()
+    val calendarIdsKey = remember(selectedCalendarIds.size, selectedCalendarIds.toList()) {
+        selectedCalendarIds.toSet()
+    }
+    val monthFormatter = remember(strings.locale) {
+        DateTimeFormatter.ofPattern("MMMM yyyy", strings.locale)
+    }
+
     var monthData by remember { mutableStateOf(MonthCalendarData()) }
 
-    LaunchedEffect(currentMonth, hasPermission, calendarIdsSnapshot) {
-        monthData = if (hasPermission && calendarIdsSnapshot.isNotEmpty()) {
+    LaunchedEffect(currentMonth, hasPermission, calendarIdsKey) {
+        monthData = if (hasPermission && calendarIdsKey.isNotEmpty()) {
             withContext(Dispatchers.IO) {
-                fetchMonthCalendarData(context, currentMonth, calendarIdsSnapshot.toSet())
+                fetchMonthCalendarData(context, currentMonth, calendarIdsKey)
             }
         } else {
             MonthCalendarData()
@@ -112,7 +118,7 @@ fun CalendarScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", strings.locale)).uppercase(),
+                text = currentMonth.format(monthFormatter).uppercase(),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -336,21 +342,21 @@ private fun fetchMonthCalendarData(
         CalendarContract.Instances.TITLE,
         CalendarContract.Instances.BEGIN,
         CalendarContract.Instances.ALL_DAY,
-        CalendarContract.Instances.DISPLAY_COLOR,
-        CalendarContract.Instances.CALENDAR_ID
+        CalendarContract.Instances.DISPLAY_COLOR
     )
+
+    val placeholders = allowedCalendarIds.joinToString(",") { "?" }
+    val selection = "${CalendarContract.Instances.CALENDAR_ID} IN ($placeholders)"
+    val selectionArgs = allowedCalendarIds.map { it.toString() }.toTypedArray()
 
     context.contentResolver.query(
         builder.build(),
         projection,
-        null,
-        null,
+        selection,
+        selectionArgs,
         "${CalendarContract.Instances.BEGIN} ASC"
     )?.use { cursor ->
         while (cursor.moveToNext()) {
-            val calId = cursor.getLong(5)
-            if (!allowedCalendarIds.contains(calId)) continue
-
             val begin = cursor.getLong(2)
             val isAllDay = cursor.getInt(3) == 1
             val color = cursor.getInt(4)

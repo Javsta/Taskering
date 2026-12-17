@@ -33,9 +33,9 @@ jobs:
       - name: Configurar Adaptive Icon de la aplicación
         run: |
           rm -rf app/src/main/res/mipmap-*
+          rm -f app/src/main/res/drawable/ic_launcher_foreground_inset.xml
           mkdir -p app/src/main/res/mipmap-anydpi-v26
           mkdir -p app/src/main/res/values
-          mkdir -p app/src/main/res/drawable
 
           cat << 'EOF' > app/src/main/res/values/ic_launcher_background.xml
           <?xml version="1.0" encoding="utf-8"?>
@@ -44,26 +44,16 @@ jobs:
           </resources>
           EOF
 
-          cat << 'EOF' > app/src/main/res/drawable/ic_launcher_foreground_inset.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <inset xmlns:android="http://schemas.android.com/apk/res/android"
-              android:drawable="@drawable/app_icon"
-              android:insetLeft="24%"
-              android:insetTop="24%"
-              android:insetRight="24%"
-              android:insetBottom="24%" />
-          EOF
-
           cat << 'EOF' > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
           <?xml version="1.0" encoding="utf-8"?>
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
               <background android:drawable="@color/ic_launcher_background" />
-              <foreground android:drawable="@drawable/ic_launcher_foreground_inset" />
+              <foreground android:drawable="@drawable/app_icon" />
           </adaptive-icon>
           EOF
 
           cp app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
-
+          
       - name: Compilar APK
         run: gradle assembleDebug
 

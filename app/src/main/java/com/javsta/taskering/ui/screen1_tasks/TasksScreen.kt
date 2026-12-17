@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import kotlinx.coroutines.delay
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.layout.layout
 
 @Composable
 fun TasksScreen(
@@ -622,23 +623,39 @@ fun MultiReminderDialog(
         3 -> {
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text(title) },
+                title = {
+                    Text(
+                        text = title,
+                        modifier = Modifier.padding(bottom = 0.dp)
+                    )
+                },
                 text = {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.verticalScroll(rememberScrollState())
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                     ) {
-                        // Reloj digital más compacto
+                        // Reloj escalado al 85% ajustando también su espacio real (sin huecos arriba ni abajo)
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints)
+                                    val scaledHeight = (placeable.height * 0.85f).toInt()
+                                    layout(placeable.width, scaledHeight) {
+                                        placeable.placeRelative(0, -((placeable.height - scaledHeight) / 2))
+                                    }
+                                }
                                 .scale(0.85f)
                         ) {
                             TimePicker(state = timePickerState)
                         }
 
-                        // Botón superior más grande: "Repetir recordatorio"
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        // Botón superior: "Repetir recordatorio"
                         FilledTonalButton(
                             onClick = { showRepeatDialog = true },
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
@@ -651,9 +668,9 @@ fun MultiReminderDialog(
                             Text(strings.repeatReminderButton, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                        // Fila de botones más grandes: "Añadir" y "Añadir otro"
+                        // Fila de botones: "Añadir" y "Añadir otro"
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -721,7 +738,7 @@ fun MultiReminderDialog(
                                 RepeatFrequency.MONTHLY -> strings.repeatMonthly
                                 RepeatFrequency.YEARLY -> strings.repeatYearly
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -742,14 +759,14 @@ fun MultiReminderDialog(
                                 }
                             }
                         } else if (reminderList.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = strings.confirmedReminders(reminderList.size),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.align(Alignment.Start)
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(2.dp))
                             reminderList.take(4).forEach { slot ->
                                 Row(
                                     modifier = Modifier

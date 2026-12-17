@@ -6,7 +6,6 @@ import android.media.RingtoneManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,8 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -52,8 +50,9 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
-    var calendarsExpanded by remember { mutableStateOf(false) }
-    var languageExpanded by remember { mutableStateOf(false) }
+
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var showCalendarsDialog by remember { mutableStateOf(false) }
 
     val themeSegments = remember(strings) {
         listOf(
@@ -131,28 +130,28 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Sección Temas: 8 cuadros organizados en columnas de 4
+        // Sección Temas: 10 cuadros en 2 filas x 5 columnas
         Text(strings.themesColorTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            accentColors.chunked(4).forEachIndexed { rowIndex, rowColors ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            accentColors.chunked(5).forEachIndexed { rowIndex, rowColors ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     rowColors.forEachIndexed { colIndex, color ->
-                        val globalIndex = rowIndex * 4 + colIndex
+                        val globalIndex = rowIndex * 5 + colIndex
                         val isSelected = selectedAccentIndex == globalIndex
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .aspectRatio(1.4f)
-                                .clip(RoundedCornerShape(12.dp))
+                                .aspectRatio(1.1f)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(color)
                                 .border(
                                     width = if (isSelected) 3.dp else 1.dp,
                                     color = if (isSelected) MaterialTheme.colorScheme.onBackground else Color.Transparent,
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(10.dp)
                                 )
                                 .clickable { onAccentSelected(globalIndex) },
                             contentAlignment = Alignment.Center
@@ -162,7 +161,7 @@ fun SettingsScreen(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = strings.selectedThemeDesc,
                                     tint = Color.White,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
@@ -194,11 +193,11 @@ fun SettingsScreen(
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-        // Apartado Idioma
+        // Apartado Idioma (abre ventana de diálogo)
         Text(strings.languageTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(
-            onClick = { languageExpanded = !languageExpanded },
+            onClick = { showLanguageDialog = true },
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -207,51 +206,17 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(languageOptions.getOrElse(selectedLanguage) { strings.languageDefault })
-                Icon(
-                    imageVector = if (languageExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = null
-                )
-            }
-        }
-
-        AnimatedVisibility(visible = languageExpanded) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(top = 8.dp)
-            ) {
-                languageOptions.forEachIndexed { index, label ->
-                    val isSelected = selectedLanguage == index
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onLanguageSelected(index)
-                                languageExpanded = false
-                            }
-                            .padding(vertical = 4.dp)
-                    ) {
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = {
-                                onLanguageSelected(index)
-                                languageExpanded = false
-                            }
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(label, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null)
             }
         }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-        // Apartado Calendarios
+        // Apartado Calendarios (abre ventana de diálogo)
         Text(strings.calendarsTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(
-            onClick = { calendarsExpanded = !calendarsExpanded },
+            onClick = { showCalendarsDialog = true },
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -260,56 +225,130 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(strings.selectCalendarsButton)
-                Icon(
-                    imageVector = if (calendarsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = null
-                )
+                Icon(Icons.Default.ChevronRight, contentDescription = null)
             }
         }
+    }
 
-        AnimatedVisibility(visible = calendarsExpanded) {
-            if (availableCalendars.isEmpty()) {
-                Text(
-                    text = strings.calendarPermissionHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.Gray,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-            } else {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(top = 8.dp)
-                ) {
-                    availableCalendars.forEach { cal ->
-                        val isChecked = selectedCalendarIds.contains(cal.id)
+    // Ventana para seleccionar Idioma
+    if (showLanguageDialog) {
+        var tempLanguage by remember { mutableIntStateOf(selectedLanguage) }
+
+        AlertDialog(
+            onDismissRequest = { showLanguageDialog = false },
+            title = { Text(strings.languageTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    languageOptions.forEachIndexed { index, label ->
+                        val isSelected = tempLanguage == index
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    if (isChecked) selectedCalendarIds.remove(cal.id)
-                                    else selectedCalendarIds.add(cal.id)
-                                }
-                                .padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { tempLanguage = index }
+                                .padding(vertical = 6.dp, horizontal = 4.dp)
                         ) {
-                            Checkbox(
-                                checked = isChecked,
-                                onCheckedChange = { checked ->
-                                    if (checked) selectedCalendarIds.add(cal.id)
-                                    else selectedCalendarIds.remove(cal.id)
-                                }
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { tempLanguage = index }
                             )
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .background(Color(cal.color), CircleShape)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(cal.name, style = MaterialTheme.typography.bodyMedium)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onLanguageSelected(tempLanguage)
+                        showLanguageDialog = false
+                    }
+                ) {
+                    Text(strings.acceptButton)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLanguageDialog = false }) {
+                    Text(strings.cancelButton)
+                }
             }
+        )
+    }
+
+    // Ventana para seleccionar Calendarios
+    if (showCalendarsDialog) {
+        val tempSelectedIds = remember {
+            mutableStateListOf<Long>().apply { addAll(selectedCalendarIds) }
         }
+
+        AlertDialog(
+            onDismissRequest = { showCalendarsDialog = false },
+            title = { Text(strings.calendarsTitle) },
+            text = {
+                if (availableCalendars.isEmpty()) {
+                    Text(
+                        text = strings.calendarPermissionHint,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.Gray
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        availableCalendars.forEach { cal ->
+                            val isChecked = tempSelectedIds.contains(cal.id)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        if (isChecked) tempSelectedIds.remove(cal.id)
+                                        else tempSelectedIds.add(cal.id)
+                                    }
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Checkbox(
+                                    checked = isChecked,
+                                    onCheckedChange = { checked ->
+                                        if (checked) {
+                                            if (!tempSelectedIds.contains(cal.id)) tempSelectedIds.add(cal.id)
+                                        } else {
+                                            tempSelectedIds.remove(cal.id)
+                                        }
+                                    }
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .background(Color(cal.color), CircleShape)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(cal.name, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        selectedCalendarIds.clear()
+                        selectedCalendarIds.addAll(tempSelectedIds)
+                        showCalendarsDialog = false
+                    }
+                ) {
+                    Text(strings.acceptButton)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCalendarsDialog = false }) {
+                    Text(strings.cancelButton)
+                }
+            }
+        )
     }
 }

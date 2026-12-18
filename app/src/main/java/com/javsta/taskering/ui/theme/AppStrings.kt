@@ -172,6 +172,8 @@ val SpanishStrings = AppStrings(
     editAction = "Editar",
     snoozeAction = "Posponer",
     closeAction = "Cerrar"
+    pastDateError = "No pueden configurarse fechas anteriores",
+    pastTimeError = "No pueden colocarse horas pasadas",
 )
 
 val EnglishStrings = AppStrings(
@@ -253,6 +255,8 @@ val EnglishStrings = AppStrings(
     editAction = "Edit",
     snoozeAction = "Snooze",
     closeAction = "Close"
+    pastDateError = "Past dates cannot be set",
+    pastTimeError = "Past times cannot be set",
 )
 
 val LocalStrings = staticCompositionLocalOf { SpanishStrings }

@@ -18,8 +18,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
@@ -33,16 +39,10 @@ import com.javsta.taskering.domain.model.RepeatFrequency
 import com.javsta.taskering.domain.model.RepeatRule
 import com.javsta.taskering.domain.model.Task
 import com.javsta.taskering.ui.theme.LocalStrings
+import kotlinx.coroutines.delay
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import kotlinx.coroutines.delay
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.layout.layout
 
 @Composable
 fun TasksScreen(
@@ -55,6 +55,7 @@ fun TasksScreen(
     val strings = LocalStrings.current
     var showAddDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
+    var editingInitialStep by remember { mutableIntStateOf(1) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var selectedDayExpanded by remember { mutableStateOf(true) }
     var futureExpanded by remember { mutableStateOf(true) }
@@ -63,6 +64,7 @@ fun TasksScreen(
         if (editTaskIdFromNotification != null) {
             val target = tasks.firstOrNull { it.id == editTaskIdFromNotification }
             if (target != null) {
+                editingInitialStep = 1
                 editingTask = target
                 onEditTaskHandled()
             }
@@ -75,7 +77,7 @@ fun TasksScreen(
         derivedStateOf {
             tasks.filter { task ->
                 task.reminders.any { it.date == selectedDate } ||
-                        (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(selectedDate))
+                    (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(selectedDate))
             }
         }
     }
@@ -84,11 +86,11 @@ fun TasksScreen(
         derivedStateOf {
             tasks.filter { task ->
                 val isOnSelected = task.reminders.any { it.date == selectedDate } ||
-                        (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(selectedDate))
+                    (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(selectedDate))
                 !isOnSelected && (
-                        task.reminders.any { it.date.isAfter(selectedDate) } ||
-                                (task.repeatRule?.isInfinite == true && task.repeatRule.nextDateAfter(selectedDate).isAfter(selectedDate))
-                        )
+                    task.reminders.any { it.date.isAfter(selectedDate) } ||
+                        (task.repeatRule?.isInfinite == true && task.repeatRule.nextDateAfter(selectedDate).isAfter(selectedDate))
+                    )
             }
         }
     }
@@ -188,6 +190,7 @@ fun TasksScreen(
                     items(selectedDayTasks, key = { it.id }) { task ->
                         TaskSwipeRow(
                             task = task,
+                            hideDate = selectedDate == today,
                             onCompleteToggle = {
                                 val updated = TaskRepository.toggleTaskComplete(context, task.id)
                                 if (updated != null) {
@@ -201,7 +204,10 @@ fun TasksScreen(
                             onImportantToggle = {
                                 TaskRepository.toggleTaskImportant(context, task.id)
                             },
-                            onEditRequest = { editingTask = task }
+                            onEditRequest = {
+                                editingInitialStep = 2
+                                editingTask = task
+                            }
                         )
                     }
                 }
@@ -218,6 +224,7 @@ fun TasksScreen(
                     items(futureTasks, key = { it.id }) { task ->
                         TaskSwipeRow(
                             task = task,
+                            hideDate = false,
                             onCompleteToggle = {
                                 val updated = TaskRepository.toggleTaskComplete(context, task.id)
                                 if (updated != null) {
@@ -231,7 +238,10 @@ fun TasksScreen(
                             onImportantToggle = {
                                 TaskRepository.toggleTaskImportant(context, task.id)
                             },
-                            onEditRequest = { editingTask = task }
+                            onEditRequest = {
+                                editingInitialStep = 2
+                                editingTask = task
+                            }
                         )
                     }
                 }
@@ -243,6 +253,7 @@ fun TasksScreen(
         MultiReminderDialog(
             initialTask = null,
             initialDate = selectedDate,
+            initialStep = 1,
             onDismiss = { showAddDialog = false },
             onConfirm = { title, slots, repeatRule ->
                 val newTask = Task(title = title, reminders = slots, repeatRule = repeatRule)
@@ -257,6 +268,7 @@ fun TasksScreen(
         MultiReminderDialog(
             initialTask = taskToEdit,
             initialDate = selectedDate,
+            initialStep = editingInitialStep,
             onDismiss = { editingTask = null },
             onConfirm = { title, slots, repeatRule ->
                 AlarmScheduler.cancelTaskAlarms(context, taskToEdit)
@@ -289,7 +301,7 @@ fun WeeklyStripHeader(
             weekDays.associateWith { date ->
                 tasks.count { task ->
                     task.reminders.any { it.date == date } ||
-                            (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(date))
+                        (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(date))
                 }
             }
         }
@@ -405,6 +417,7 @@ fun CategoryHeader(title: String, expanded: Boolean, onToggle: () -> Unit) {
 @Composable
 fun TaskSwipeRow(
     task: Task,
+    hideDate: Boolean = false,
     onCompleteToggle: () -> Unit,
     onImportantToggle: () -> Unit,
     onEditRequest: () -> Unit
@@ -493,7 +506,7 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                     )
-                    val summary = remember(task.reminders, task.repeatRule, strings) {
+                    val summary = remember(task.reminders, task.repeatRule, strings, hideDate) {
                         if (task.repeatRule?.isInfinite == true) {
                             val rule = task.repeatRule
                             val freqName = when (rule.frequency) {
@@ -504,9 +517,19 @@ fun TaskSwipeRow(
                             }
                             "∞ $freqName • %02d:%02d".format(rule.time.hour, rule.time.minute)
                         } else {
-                            task.reminders.take(5).joinToString(" | ") {
-                                "${it.date} %02d:%02d".format(it.time.hour, it.time.minute)
-                            } + if (task.reminders.size > 5) " (+${task.reminders.size - 5})" else ""
+                            val visibleReminders = if (hideDate) {
+                                val todayDate = LocalDate.now()
+                                task.reminders.filter { it.date == todayDate }.ifEmpty { task.reminders }
+                            } else {
+                                task.reminders
+                            }
+                            visibleReminders.take(5).joinToString(" | ") {
+                                if (hideDate) {
+                                    "%02d:%02d".format(it.time.hour, it.time.minute)
+                                } else {
+                                    "${it.date} %02d:%02d".format(it.time.hour, it.time.minute)
+                                }
+                            } + if (visibleReminders.size > 5) " (+${visibleReminders.size - 5})" else ""
                         }
                     }
                     Text(
@@ -536,6 +559,7 @@ fun TaskSwipeRow(
 fun MultiReminderDialog(
     initialTask: Task?,
     initialDate: LocalDate,
+    initialStep: Int = 1,
     onDismiss: () -> Unit,
     onConfirm: (String, List<ReminderSlot>, RepeatRule?) -> Unit
 ) {
@@ -544,10 +568,12 @@ fun MultiReminderDialog(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    var step by remember { mutableIntStateOf(1) }
+    var step by remember { mutableIntStateOf(initialStep) }
     var showRepeatDialog by remember { mutableStateOf(false) }
+    var validationErrorMessage by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf(initialTask?.title ?: "") }
     var repeatRule by remember { mutableStateOf(initialTask?.repeatRule) }
+    var editingSlotId by remember { mutableStateOf<Int?>(null) }
     val reminderList = remember {
         mutableStateListOf<ReminderSlot>().apply {
             if (initialTask != null) addAll(initialTask.reminders)
@@ -558,11 +584,18 @@ fun MultiReminderDialog(
         initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     }
     val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-    val timePickerState = rememberTimePickerState(
-        initialHour = 0,
-        initialMinute = 0,
-        is24Hour = true
-    )
+
+    var initialHour by remember { mutableIntStateOf(0) }
+    var initialMinute by remember { mutableIntStateOf(0) }
+    var timePickerSeed by remember { mutableIntStateOf(0) }
+
+    val timePickerState = key(timePickerSeed) {
+        rememberTimePickerState(
+            initialHour = initialHour,
+            initialMinute = initialMinute,
+            is24Hour = true
+        )
+    }
 
     LaunchedEffect(step) {
         when (step) {
@@ -622,7 +655,15 @@ fun MultiReminderDialog(
                 onDismissRequest = onDismiss,
                 confirmButton = {
                     TextButton(
-                        onClick = { if (datePickerState.selectedDateMillis != null) step = 3 },
+                        onClick = {
+                            val millis = datePickerState.selectedDateMillis ?: return@TextButton
+                            val selected = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                            if (selected.isBefore(LocalDate.now())) {
+                                validationErrorMessage = strings.pastDateError
+                            } else {
+                                step = 3
+                            }
+                        },
                         enabled = datePickerState.selectedDateMillis != null
                     ) { Text(strings.nextButton) }
                 },
@@ -689,8 +730,21 @@ fun MultiReminderDialog(
                                     val millis = datePickerState.selectedDateMillis ?: return@Button
                                     val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
                                     val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
-                                    if (reminderList.none { it.date == d && it.time == t }) {
-                                        reminderList.add(ReminderSlot(date = d, time = t))
+                                    val todayDate = LocalDate.now()
+                                    val nowTime = LocalTime.now()
+
+                                    if (d.isBefore(todayDate)) {
+                                        validationErrorMessage = strings.pastDateError
+                                    } else if (d == todayDate && t.isBefore(LocalTime.of(nowTime.hour, nowTime.minute))) {
+                                        validationErrorMessage = strings.pastTimeError
+                                    } else {
+                                        editingSlotId?.let { idToReplace ->
+                                            reminderList.removeAll { it.id == idToReplace }
+                                            editingSlotId = null
+                                        }
+                                        if (reminderList.none { it.date == d && it.time == t }) {
+                                            reminderList.add(ReminderSlot(date = d, time = t))
+                                        }
                                     }
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
@@ -718,6 +772,7 @@ fun MultiReminderDialog(
                                         val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
                                         reminderList.add(ReminderSlot(date = d, time = t))
                                     }
+                                    editingSlotId = null
                                     step = 2
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
@@ -779,6 +834,18 @@ fun MultiReminderDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            editingSlotId = slot.id
+                                            datePickerState.selectedDateMillis = slot.date
+                                                .atStartOfDay(ZoneOffset.UTC)
+                                                .toInstant()
+                                                .toEpochMilli()
+                                            initialHour = slot.time.hour
+                                            initialMinute = slot.time.minute
+                                            timePickerSeed++
+                                            step = 2
+                                        }
                                         .padding(vertical = 2.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
@@ -789,7 +856,10 @@ fun MultiReminderDialog(
                                         fontWeight = FontWeight.Medium
                                     )
                                     IconButton(
-                                        onClick = { reminderList.remove(slot) },
+                                        onClick = {
+                                            if (editingSlotId == slot.id) editingSlotId = null
+                                            reminderList.remove(slot)
+                                        },
                                         modifier = Modifier.size(28.dp)
                                     ) {
                                         Icon(Icons.Default.Close, contentDescription = strings.removeDesc, modifier = Modifier.size(18.dp))
@@ -865,6 +935,18 @@ fun MultiReminderDialog(
                     reminderList.addAll(newSlots)
                 }
                 showRepeatDialog = false
+            }
+        )
+    }
+
+    validationErrorMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { validationErrorMessage = null },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { validationErrorMessage = null }) {
+                    Text(strings.acceptButton)
+                }
             }
         )
     }

@@ -28,7 +28,20 @@ class AlarmActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_COMPLETE, null -> {
                 if (taskId != -1L && alarmId != -1) {
+                    if (TaskRepository.tasks.isEmpty()) {
+                        TaskRepository.init(context.applicationContext)
+                    }
+
                     TaskRepository.completeReminderSlot(context, taskId, alarmId)
+
+                    val task = TaskRepository.tasks.firstOrNull { it.id == taskId }
+                    if (task != null && !task.isCompleted && task.repeatRule?.isInfinite != true) {
+                        val hasOtherPending = task.reminders.any { !it.isDone && it.id != alarmId }
+                        if (!hasOtherPending) {
+                            TaskRepository.toggleTaskComplete(context, taskId)
+                            AlarmScheduler.cancelTaskAlarms(context, task)
+                        }
+                    }
                 }
             }
             ACTION_SNOOZE -> {

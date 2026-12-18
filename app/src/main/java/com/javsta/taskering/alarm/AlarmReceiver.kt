@@ -51,21 +51,6 @@ class AlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val fullScreenIntent = Intent(context, AlarmActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("TASK_ID", taskId)
-            putExtra("ALARM_ID", alarmId)
-            putExtra("TASK_TITLE", title)
-            putExtra("SOUND_URI", soundUri)
-            putExtra("IS_ENGLISH", isEnglish)
-        }
-        val fullScreenPendingIntent = PendingIntent.getActivity(
-            context,
-            alarmId,
-            fullScreenIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val completeIntent = Intent(context, AlarmActionReceiver::class.java).apply {
             action = AlarmActionReceiver.ACTION_COMPLETE
             putExtra("TASK_ID", taskId)
@@ -120,10 +105,9 @@ class AlarmReceiver : BroadcastReceiver() {
             .setSmallIcon(R.drawable.ic_notification_taskering)
             .setContentTitle("Taskering")
             .setContentText(title)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openAppPendingIntent)
-            .setFullScreenIntent(fullScreenPendingIntent, true)
             .addAction(android.R.drawable.ic_menu_send, completeText, completePendingIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, dismissText, dismissPendingIntent)
             .setAutoCancel(true)

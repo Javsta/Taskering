@@ -81,21 +81,44 @@ class AlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Botón 3: Posponer (abre la pestaña inferior para elegir tiempo)
-        val snoozeIntent = Intent(context, SnoozeActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("TASK_ID", taskId)
-            putExtra("ALARM_ID", alarmId)
-            putExtra("TASK_TITLE", title)
-            putExtra("SOUND_URI", soundUri)
-            putExtra("IS_ENGLISH", isEnglish)
-        }
-        val snoozePendingIntent = PendingIntent.getActivity(
-            context,
-            alarmId + 100000,
-            snoozeIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        // Botón 3: Posponer (según configuración: directo o con pestaña inferior)
+        val prefs = context.getSharedPreferences(AlarmActionReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+        val showSnoozeSheet = prefs.getBoolean(
+            AlarmActionReceiver.KEY_SNOOZE_SHOW_SHEET,
+            AlarmActionReceiver.DEFAULT_SNOOZE_SHOW_SHEET
         )
+
+        val snoozePendingIntent = if (showSnoozeSheet) {
+            val snoozeSheetIntent = Intent(context, SnoozeActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("TASK_ID", taskId)
+                putExtra("ALARM_ID", alarmId)
+                putExtra("TASK_TITLE", title)
+                putExtra("SOUND_URI", soundUri)
+                putExtra("IS_ENGLISH", isEnglish)
+            }
+            PendingIntent.getActivity(
+                context,
+                alarmId + 100000,
+                snoozeSheetIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } else {
+            val snoozeDirectIntent = Intent(context, AlarmActionReceiver::class.java).apply {
+                action = AlarmActionReceiver.ACTION_SNOOZE
+                putExtra("TASK_ID", taskId)
+                putExtra("ALARM_ID", alarmId)
+                putExtra("TASK_TITLE", title)
+                putExtra("SOUND_URI", soundUri)
+                putExtra("IS_ENGLISH", isEnglish)
+            }
+            PendingIntent.getBroadcast(
+                context,
+                alarmId + 100000,
+                snoozeDirectIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
 
         val channelId = "taskering_alarms_v2"
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

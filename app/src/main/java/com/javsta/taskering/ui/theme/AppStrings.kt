@@ -88,6 +88,7 @@ data class AppStrings(
     val editAction: String,
     val snoozeAction: String,
     val closeAction: String
+    //Para errores
     val pastDateError: String,
     val pastTimeError: String,
 )

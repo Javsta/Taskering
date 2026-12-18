@@ -62,6 +62,13 @@ data class AppStrings(
     val defaultNotificationSound: String,
     val notificationSoundButton: (String) -> String,
     val notificationPickerTitle: String,
+    val snoozeTitle: String,
+    val snoozeDialogTitle: String,
+    val snoozeButton: (String) -> String,
+    val snooze10Min: String,
+    val snooze30Min: String,
+    val snooze1Hour: String,
+    val snooze3Hours: String,
     val languageTitle: String,
     val languageDefault: String,
     val languageSpanish: String,
@@ -74,6 +81,8 @@ data class AppStrings(
     val alarmChannelName: String,
     val alarmChannelDesc: String,
     val completeAction: String,
+    val editAction: String,
+    val snoozeAction: String,
     val closeAction: String
 )
 
@@ -131,6 +140,13 @@ val SpanishStrings = AppStrings(
     defaultNotificationSound = "Notificación por defecto",
     notificationSoundButton = { name -> "Sonido de notificación: $name" },
     notificationPickerTitle = "Sonido de notificación",
+    snoozeTitle = "Posponer recordatorio",
+    snoozeDialogTitle = "Posponer recordatorio",
+    snoozeButton = { label -> "Posponer: $label" },
+    snooze10Min = "10 minutos",
+    snooze30Min = "30 minutos",
+    snooze1Hour = "1 hora",
+    snooze3Hours = "3 horas",
     languageTitle = "Idioma",
     languageDefault = "Por defecto",
     languageSpanish = "Español",
@@ -142,6 +158,8 @@ val SpanishStrings = AppStrings(
     alarmChannelName = "Alarmas de Taskering",
     alarmChannelDesc = "Notificaciones de recordatorios programados",
     completeAction = "Completar",
+    editAction = "Editar",
+    snoozeAction = "Posponer",
     closeAction = "Cerrar"
 )
 
@@ -199,6 +217,13 @@ val EnglishStrings = AppStrings(
     defaultNotificationSound = "Default notification",
     notificationSoundButton = { name -> "Notification sound: $name" },
     notificationPickerTitle = "Notification sound",
+    snoozeTitle = "Snooze reminder",
+    snoozeDialogTitle = "Snooze reminder",
+    snoozeButton = { label -> "Snooze: $label" },
+    snooze10Min = "10 minutes",
+    snooze30Min = "30 minutes",
+    snooze1Hour = "1 hour",
+    snooze3Hours = "3 hours",
     languageTitle = "Language",
     languageDefault = "Default",
     languageSpanish = "Spanish",
@@ -210,6 +235,8 @@ val EnglishStrings = AppStrings(
     alarmChannelName = "Taskering Alarms",
     alarmChannelDesc = "Scheduled reminder notifications",
     completeAction = "Complete",
+    editAction = "Edit",
+    snoozeAction = "Snooze",
     closeAction = "Close"
 )
 

@@ -87,7 +87,7 @@ data class AppStrings(
     val completeAction: String,
     val editAction: String,
     val snoozeAction: String,
-    val closeAction: String
+    val closeAction: String,
     //Para errores
     val pastDateError: String,
     val pastTimeError: String,
@@ -171,7 +171,7 @@ val SpanishStrings = AppStrings(
     completeAction = "Completar",
     editAction = "Editar",
     snoozeAction = "Posponer",
-    closeAction = "Cerrar"
+    closeAction = "Cerrar",
     pastDateError = "No pueden configurarse fechas anteriores",
     pastTimeError = "No pueden colocarse horas pasadas",
 )
@@ -254,7 +254,7 @@ val EnglishStrings = AppStrings(
     completeAction = "Complete",
     editAction = "Edit",
     snoozeAction = "Snooze",
-    closeAction = "Close"
+    closeAction = "Close",
     pastDateError = "Past dates cannot be set",
     pastTimeError = "Past times cannot be set",
 )

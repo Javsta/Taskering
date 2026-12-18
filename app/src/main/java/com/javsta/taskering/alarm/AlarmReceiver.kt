@@ -120,14 +120,17 @@ class AlarmReceiver : BroadcastReceiver() {
             )
         }
 
-        val channelId = "taskering_alarms_v2"
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
         val effectiveUri = if (!soundUri.isNullOrEmpty()) {
             Uri.parse(soundUri)
         } else {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         }
+        val channelId = if (soundUri.isNullOrEmpty()) {
+            "taskering_alarms_v2"
+        } else {
+            "taskering_alarms_${soundUri.hashCode()}"
+        }
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         if (notificationManager.getNotificationChannel(channelId) == null) {
             val audioAttributes = AudioAttributes.Builder()

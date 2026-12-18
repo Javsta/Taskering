@@ -650,7 +650,7 @@ fun MultiReminderDialog(
             )
         }
 
-        2 -> {
+  2 -> {
             DatePickerDialog(
                 onDismissRequest = onDismiss,
                 confirmButton = {
@@ -667,7 +667,12 @@ fun MultiReminderDialog(
                         enabled = datePickerState.selectedDateMillis != null
                     ) { Text(strings.nextButton) }
                 },
-                dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancelButton) } }
+                dismissButton = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { step = 1 }) { Text(strings.backButton) }
+                        TextButton(onClick = onDismiss) { Text(strings.cancelButton) }
+                    }
+                }
             ) {
                 DatePicker(state = datePickerState)
             }
@@ -895,7 +900,12 @@ fun MultiReminderDialog(
                         }
                     ) { Text(strings.saveButton) }
                 },
-                dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancelButton) } }
+               dismissButton = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { step = 2 }) { Text(strings.backButton) }
+                        TextButton(onClick = onDismiss) { Text(strings.cancelButton) }
+                    }
+                }
             )
         }
     }
@@ -942,7 +952,38 @@ fun MultiReminderDialog(
     validationErrorMessage?.let { message ->
         AlertDialog(
             onDismissRequest = { validationErrorMessage = null },
-            text = { Text(message) },
+            text = {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = 1.5.dp,
+                        color = MaterialTheme.colorScheme.error
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = { validationErrorMessage = null }) {
                     Text(strings.acceptButton)

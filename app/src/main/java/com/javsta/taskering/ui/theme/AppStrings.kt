@@ -88,6 +88,8 @@ data class AppStrings(
     val editAction: String,
     val snoozeAction: String,
     val closeAction: String
+    val pastDateError: String,
+    val pastTimeError: String,
 )
 
 val SpanishStrings = AppStrings(

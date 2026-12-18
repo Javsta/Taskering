@@ -11,7 +11,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -23,6 +22,8 @@ import com.javsta.taskering.ui.screen1_tasks.TasksScreen
 import com.javsta.taskering.ui.screen2_cal.CalendarScreen
 import com.javsta.taskering.ui.screen3_config.SettingsScreen
 import com.javsta.taskering.ui.theme.LocalStrings
+
+private const val KEY_SOUND_URI = "notification_sound_uri"
 
 sealed class BottomNavItem(val route: String, val icon: ImageVector) {
     data object Tasks : BottomNavItem("tasks", Icons.Default.TaskAlt)
@@ -49,9 +50,12 @@ fun MainAppScaffold(
 
     val strings = LocalStrings.current
     val navController = rememberNavController()
-    val items = listOf(BottomNavItem.Tasks, BottomNavItem.Calendar, BottomNavItem.Settings)
+    val items = remember { listOf(BottomNavItem.Tasks, BottomNavItem.Calendar, BottomNavItem.Settings) }
     val tasks = TaskRepository.tasks
-    var selectedSoundUri by rememberSaveable { mutableStateOf<String?>(null) }
+
+    var selectedSoundUri by remember {
+        mutableStateOf(prefs.getString(KEY_SOUND_URI, null))
+    }
     var snoozeMinutes by remember {
         mutableIntStateOf(
             prefs.getInt(
@@ -68,8 +72,17 @@ fun MainAppScaffold(
             )
         )
     }
+
     val selectedCalendarIds = remember { mutableStateListOf<Long>() }
     var initializedCalendars by remember { mutableStateOf(false) }
+    val initCalendars: (List<Long>) -> Unit = remember {
+        { ids ->
+            if (!initializedCalendars) {
+                selectedCalendarIds.addAll(ids)
+                initializedCalendars = true
+            }
+        }
+    }
 
     LaunchedEffect(editTaskIdFromNotification) {
         if (editTaskIdFromNotification != null && editTaskIdFromNotification != -1L) {
@@ -130,12 +143,7 @@ fun MainAppScaffold(
                 CalendarScreen(
                     selectedCalendarIds = selectedCalendarIds,
                     initializedCalendars = initializedCalendars,
-                    onInitCalendars = { ids ->
-                        if (!initializedCalendars) {
-                            selectedCalendarIds.addAll(ids)
-                            initializedCalendars = true
-                        }
-                    }
+                    onInitCalendars = initCalendars
                 )
             }
             composable(BottomNavItem.Settings.route) {
@@ -148,7 +156,10 @@ fun MainAppScaffold(
                     selectedAccentIndex = selectedAccentIndex,
                     onAccentSelected = onAccentSelected,
                     selectedSoundUri = selectedSoundUri,
-                    onSoundSelected = { selectedSoundUri = it },
+                    onSoundSelected = { uri ->
+                        selectedSoundUri = uri
+                        prefs.edit().putString(KEY_SOUND_URI, uri).apply()
+                    },
                     selectedSnoozeMinutes = snoozeMinutes,
                     snoozeShowSheet = snoozeShowSheet,
                     onSnoozeConfigChanged = { minutes, showSheet ->
@@ -161,14 +172,140 @@ fun MainAppScaffold(
                     },
                     selectedCalendarIds = selectedCalendarIds,
                     initializedCalendars = initializedCalendars,
-                    onInitCalendars = { ids ->
-                        if (!initializedCalendars) {
-                            selectedCalendarIds.addAll(ids)
-                            initializedCalendars = true
-                        }
-                    }
+                    onInitCalendars = initCalendars
                 )
             }
         }
     }
 }
+```[cite: 8]
+
+---
+
+### 2. `AlarmScheduler.kt` (menos asignaciones al cancelar alarmas)
+
+```kotlin
+package com.javsta.taskering.alarm
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import com.javsta.taskering.domain.model.Task
+import java.time.ZoneId
+import java.util.Locale
+
+object AlarmScheduler {
+    private const val MAX_SCHEDULED_PER_TASK = 30
+
+    fun scheduleTaskAlarms(
+        context: Context,
+        task: Task,
+        soundUriString: String?,
+        isEnglish: Boolean = Locale.getDefault().language != "es"
+    ) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val nowMillis = System.currentTimeMillis()
+        val zoneId = ZoneId.systemDefault()
+        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+
+        val upcomingSlots = task.reminders
+            .asSequence()
+            .filter { !it.isDone }
+            .map { slot ->
+                val triggerMillis = slot.date.atTime(slot.time)
+                    .atZone(zoneId)
+                    .toInstant()
+                    .toEpochMilli()
+                slot to triggerMillis
+            }
+            .filter { (_, triggerMillis) -> triggerMillis > nowMillis }
+            .sortedBy { (_, triggerMillis) -> triggerMillis }
+            .take(MAX_SCHEDULED_PER_TASK)
+
+        for ((slot, triggerMillis) in upcomingSlots) {
+            val intent = Intent(context, AlarmReceiver::class.java).apply {
+                putExtra("TASK_ID", task.id)
+                putExtra("TASK_TITLE", task.title)
+                putExtra("ALARM_ID", slot.id)
+                putExtra("SOUND_URI", soundUriString)
+                putExtra("IS_ENGLISH", isEnglish)
+            }
+
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                slot.id,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            try {
+                if (canExact) {
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
+                } else {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
+                }
+            } catch (_: SecurityException) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
+            }
+        }
+    }
+
+    fun cancelTaskAlarms(context: Context, task: Task) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val baseIntent = Intent(context, AlarmReceiver::class.java)
+        task.reminders.forEach { slot ->
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                slot.id,
+                baseIntent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pendingIntent != null) {
+                alarmManager.cancel(pendingIntent)
+                pendingIntent.cancel()
+            }
+        }
+    }
+}
+```[cite: 7]
+
+---
+
+### 3. `CalendarScreen.kt` (evita recomposiciones y asignaciones extra)
+
+Solo reemplaza estas líneas dentro de `CalendarScreen` (líneas de `calendarIdsKey`):
+
+```kotlin
+    val calendarIdsKey by remember {
+        derivedStateOf { selectedCalendarIds.toSet() }
+    }
+```[cite: 12]
+
+---
+
+### 4. `build.gradle.kts` (sin dependencia sin uso)
+
+Elimina esta línea del bloque `dependencies`:
+```kotlin
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
+```[cite: 11]
+
+---
+
+### 5. `gradle.properties` (compilación más rápida en CI)
+
+```properties
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+org.gradle.caching=true
+org.gradle.parallel=true
+android.useAndroidX=true
+kotlin.code.style=official
+android.nonTransitiveRClass=true
+```[cite: 13]
+
+---
+
+### Nota rápida sobre `AlarmReceiver.kt`
+En Android 8+, el canal `taskering_alarms_v2` guarda el sonido de notificación la primera vez que se crea[cite: 6]. Si en algún momento notas que al cambiar el tono en Configuración no cambia el sonido de la alerta, se puede resolver creando el canal con el sonido actualizado o usando un `channelId` por tono (o dejando que el usuario elija el sonido desde los ajustes de notificación del sistema).

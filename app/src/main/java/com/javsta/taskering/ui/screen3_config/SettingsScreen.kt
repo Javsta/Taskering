@@ -6,6 +6,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,16 +24,54 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.javsta.taskering.ui.screen2_cal.DeviceCalendarInfo
 import com.javsta.taskering.ui.screen2_cal.fetchAvailableCalendars
 import com.javsta.taskering.ui.theme.LocalStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+private fun Modifier.verticalScrollbar(
+    scrollState: ScrollState,
+    color: Color,
+    width: Dp = 4.dp,
+    endPadding: Dp = 4.dp
+): Modifier = drawWithContent {
+    drawContent()
+    val maxScroll = scrollState.maxValue
+    if (maxScroll > 0) {
+        val viewportHeight = size.height
+        val totalHeight = viewportHeight + maxScroll.toFloat()
+        val thumbHeight = (viewportHeight * (viewportHeight / totalHeight))
+            .coerceIn(36.dp.toPx(), viewportHeight)
+        val scrollableTrack = (viewportHeight - thumbHeight).coerceAtLeast(1f)
+        val thumbOffsetY = (scrollState.value.toFloat() / maxScroll.toFloat()) * scrollableTrack
+        val widthPx = width.toPx()
+        val xOffset = size.width - widthPx - endPadding.toPx()
+
+        drawRoundRect(
+            color = color.copy(alpha = 0.14f),
+            topLeft = Offset(x = xOffset, y = 0f),
+            size = Size(widthPx, viewportHeight),
+            cornerRadius = CornerRadius(widthPx / 2f, widthPx / 2f)
+        )
+        drawRoundRect(
+            color = color.copy(alpha = 0.65f),
+            topLeft = Offset(x = xOffset, y = thumbOffsetY),
+            size = Size(widthPx, thumbHeight),
+            cornerRadius = CornerRadius(widthPx / 2f, widthPx / 2f)
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,6 +94,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
+    val scrollState = rememberScrollState()
 
     var showSnoozeDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -114,8 +154,12 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .verticalScrollbar(
+                scrollState = scrollState,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            .verticalScroll(scrollState)
+            .padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 22.dp)
     ) {
         Text(strings.settingsTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(16.dp))
@@ -271,7 +315,6 @@ fun SettingsScreen(
             title = { Text(strings.snoozeDialogTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    // Opción 1: Predeterminado + cuadro de minutos
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -305,7 +348,6 @@ fun SettingsScreen(
                         )
                     }
 
-                    // Opción 2: Mostrar pestaña de opciones
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier

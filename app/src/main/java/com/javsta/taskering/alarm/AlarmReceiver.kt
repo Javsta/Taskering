@@ -40,7 +40,6 @@ class AlarmReceiver : BroadcastReceiver() {
             )
         }
 
-        // Al tocar el cuerpo de la notificación: abrir la app
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -58,6 +57,7 @@ class AlarmReceiver : BroadcastReceiver() {
             action = AlarmActionReceiver.ACTION_COMPLETE
             putExtra("TASK_ID", taskId)
             putExtra("ALARM_ID", alarmId)
+            putExtra("SOUND_URI", soundUri)
         }
         val completePendingIntent = PendingIntent.getBroadcast(
             context,
@@ -66,7 +66,7 @@ class AlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Botón 2: Editar (abre directamente la configuración del recordatorio)
+        // Botón 2: Editar
         val editIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -81,16 +81,16 @@ class AlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Botón 3: Posponer
-        val snoozeIntent = Intent(context, AlarmActionReceiver::class.java).apply {
-            action = AlarmActionReceiver.ACTION_SNOOZE
+        // Botón 3: Posponer (abre la pestaña inferior para elegir tiempo)
+        val snoozeIntent = Intent(context, SnoozeActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("TASK_ID", taskId)
             putExtra("ALARM_ID", alarmId)
             putExtra("TASK_TITLE", title)
             putExtra("SOUND_URI", soundUri)
             putExtra("IS_ENGLISH", isEnglish)
         }
-        val snoozePendingIntent = PendingIntent.getBroadcast(
+        val snoozePendingIntent = PendingIntent.getActivity(
             context,
             alarmId + 100000,
             snoozeIntent,

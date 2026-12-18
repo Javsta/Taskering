@@ -16,6 +16,44 @@ class AlarmActionReceiver : BroadcastReceiver() {
         const val PREFS_NAME = "taskering_prefs"
         const val KEY_SNOOZE_MINUTES = "snooze_minutes"
         const val DEFAULT_SNOOZE_MINUTES = 10
+
+        fun scheduleSnooze(
+            context: Context,
+            taskId: Long,
+            alarmId: Int,
+            title: String?,
+            soundUri: String?,
+            isEnglish: Boolean,
+            snoozeMinutes: Int
+        ) {
+            val triggerMillis = System.currentTimeMillis() + snoozeMinutes * 60_000L
+            val snoozeIntent = Intent(context, AlarmReceiver::class.java).apply {
+                putExtra("TASK_ID", taskId)
+                putExtra("TASK_TITLE", title)
+                putExtra("ALARM_ID", alarmId)
+                putExtra("SOUND_URI", soundUri)
+                putExtra("IS_ENGLISH", isEnglish)
+            }
+
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                alarmId,
+                snoozeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+            try {
+                if (canExact) {
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
+                } else {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
+                }
+            } catch (_: SecurityException) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
+            }
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -32,7 +70,7 @@ class AlarmActionReceiver : BroadcastReceiver() {
                         TaskRepository.init(context.applicationContext)
                     }
 
-                    TaskRepository.completeReminderSlot(context, taskId, alarmId)
+                    TaskRepository.completeReminderSlot(context, taskId, alarmId, soundUri)
 
                     val task = TaskRepository.tasks.firstOrNull { it.id == taskId }
                     if (task != null && !task.isCompleted && task.repeatRule?.isInfinite != true) {
@@ -47,34 +85,7 @@ class AlarmActionReceiver : BroadcastReceiver() {
             ACTION_SNOOZE -> {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 val snoozeMinutes = prefs.getInt(KEY_SNOOZE_MINUTES, DEFAULT_SNOOZE_MINUTES)
-                val triggerMillis = System.currentTimeMillis() + snoozeMinutes * 60_000L
-
-                val snoozeIntent = Intent(context, AlarmReceiver::class.java).apply {
-                    putExtra("TASK_ID", taskId)
-                    putExtra("TASK_TITLE", title)
-                    putExtra("ALARM_ID", alarmId)
-                    putExtra("SOUND_URI", soundUri)
-                    putExtra("IS_ENGLISH", isEnglish)
-                }
-
-                val pendingIntent = PendingIntent.getBroadcast(
-                    context,
-                    alarmId,
-                    snoozeIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-
-                val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
-                try {
-                    if (canExact) {
-                        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
-                    } else {
-                        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
-                    }
-                } catch (_: SecurityException) {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
-                }
+                scheduleSnooze(context, taskId, alarmId, title, soundUri, isEnglish, snoozeMinutes)
             }
         }
 

@@ -667,10 +667,10 @@ fun MultiReminderDialog(
                         enabled = datePickerState.selectedDateMillis != null
                     ) { Text(strings.nextButton) }
                 },
-                dismissButton = {
+               dismissButton = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { step = 1 }) { Text(strings.backButton) }
                         TextButton(onClick = onDismiss) { Text(strings.cancelButton) }
+                        TextButton(onClick = { step = 1 }) { Text(strings.backButton) }
                     }
                 }
             ) {
@@ -807,8 +807,11 @@ fun MultiReminderDialog(
                                 RepeatFrequency.YEARLY -> strings.repeatYearly
                             }
                             Spacer(modifier = Modifier.height(8.dp))
+                            HorizontalDivider()
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -826,6 +829,7 @@ fun MultiReminderDialog(
                                     Icon(Icons.Default.Close, contentDescription = strings.removeDesc, modifier = Modifier.size(18.dp))
                                 }
                             }
+                            HorizontalDivider()
                         } else if (reminderList.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
@@ -834,7 +838,8 @@ fun MultiReminderDialog(
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.align(Alignment.Start)
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
+                            HorizontalDivider()
                             reminderList.take(4).forEach { slot ->
                                 Row(
                                     modifier = Modifier
@@ -851,7 +856,7 @@ fun MultiReminderDialog(
                                             timePickerSeed++
                                             step = 2
                                         }
-                                        .padding(vertical = 2.dp),
+                                        .padding(vertical = 4.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -871,7 +876,9 @@ fun MultiReminderDialog(
                                     }
                                 }
                             }
+                            HorizontalDivider()
                             if (reminderList.size > 4) {
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = strings.andMoreReminders(reminderList.size - 4),
                                     style = MaterialTheme.typography.bodySmall,
@@ -902,8 +909,8 @@ fun MultiReminderDialog(
                 },
                dismissButton = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { step = 2 }) { Text(strings.backButton) }
                         TextButton(onClick = onDismiss) { Text(strings.cancelButton) }
+                        TextButton(onClick = { step = 2 }) { Text(strings.backButton) }
                     }
                 }
             )

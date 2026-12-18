@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -25,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.javsta.taskering.ui.screen2_cal.DeviceCalendarInfo
 import com.javsta.taskering.ui.screen2_cal.fetchAvailableCalendars
@@ -45,7 +47,8 @@ fun SettingsScreen(
     selectedSoundUri: String?,
     onSoundSelected: (String?) -> Unit,
     selectedSnoozeMinutes: Int,
-    onSnoozeMinutesSelected: (Int) -> Unit,
+    snoozeShowSheet: Boolean,
+    onSnoozeConfigChanged: (Int, Boolean) -> Unit,
     selectedCalendarIds: MutableList<Long>,
     initializedCalendars: Boolean,
     onInitCalendars: (List<Long>) -> Unit
@@ -62,15 +65,6 @@ fun SettingsScreen(
             Pair(strings.themeAuto, 0),
             Pair(strings.themeDark, 2),
             Pair(strings.themeLight, 1)
-        )
-    }
-
-    val snoozeOptions = remember(strings) {
-        listOf(
-            10 to strings.snooze10Min,
-            30 to strings.snooze30Min,
-            60 to strings.snooze1Hour,
-            180 to strings.snooze3Hours
         )
     }
 
@@ -218,8 +212,11 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    snoozeOptions.firstOrNull { it.first == selectedSnoozeMinutes }?.second
-                        ?: strings.snooze10Min
+                    if (snoozeShowSheet) {
+                        strings.snoozeShowSheetOption
+                    } else {
+                        strings.snoozeDefaultSummary(selectedSnoozeMinutes)
+                    }
                 )
                 Icon(Icons.Default.ChevronRight, contentDescription = null)
             }
@@ -264,39 +261,73 @@ fun SettingsScreen(
         }
     }
 
-    // Ventana para seleccionar tiempo de Posponer recordatorio
+    // Ventana para configurar Posponer recordatorio
     if (showSnoozeDialog) {
-        var tempSnoozeMinutes by remember { mutableIntStateOf(selectedSnoozeMinutes) }
+        var tempShowSheet by remember { mutableStateOf(snoozeShowSheet) }
+        var tempMinutesText by remember { mutableStateOf(selectedSnoozeMinutes.toString()) }
 
         AlertDialog(
             onDismissRequest = { showSnoozeDialog = false },
             title = { Text(strings.snoozeDialogTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    snoozeOptions.forEach { (minutes, label) ->
-                        val isSelected = tempSnoozeMinutes == minutes
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                    // Opción 1: Predeterminado + cuadro de minutos
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { tempShowSheet = false }
+                            .padding(vertical = 6.dp, horizontal = 4.dp)
+                    ) {
+                        RadioButton(
+                            selected = !tempShowSheet,
+                            onClick = { tempShowSheet = false }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(strings.snoozeDefaultOption, style = MaterialTheme.typography.bodyLarge)
+                    }
+
+                    if (!tempShowSheet) {
+                        OutlinedTextField(
+                            value = tempMinutesText,
+                            onValueChange = { input ->
+                                if (input.all { it.isDigit() } && input.length <= 4) {
+                                    tempMinutesText = input
+                                }
+                            },
+                            label = { Text(strings.snoozeMinutesLabel) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { tempSnoozeMinutes = minutes }
-                                .padding(vertical = 6.dp, horizontal = 4.dp)
-                        ) {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = { tempSnoozeMinutes = minutes }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
-                        }
+                                .padding(start = 12.dp, bottom = 6.dp)
+                        )
+                    }
+
+                    // Opción 2: Mostrar pestaña de opciones
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { tempShowSheet = true }
+                            .padding(vertical = 6.dp, horizontal = 4.dp)
+                    ) {
+                        RadioButton(
+                            selected = tempShowSheet,
+                            onClick = { tempShowSheet = true }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(strings.snoozeShowSheetOption, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onSnoozeMinutesSelected(tempSnoozeMinutes)
+                        val minutes = tempMinutesText.toIntOrNull()?.coerceIn(1, 1440) ?: 10
+                        onSnoozeConfigChanged(minutes, tempShowSheet)
                         showSnoozeDialog = false
                     }
                 ) {

@@ -80,8 +80,8 @@ fun CalendarScreen(
         (1..currentMonth.lengthOfMonth()).map { currentMonth.atDay(it) }
     }
 
-    val calendarIdsKey = remember(selectedCalendarIds.size, selectedCalendarIds.toList()) {
-        selectedCalendarIds.toSet()
+    val calendarIdsKey by remember {
+        derivedStateOf { selectedCalendarIds.toSet() }
     }
     val monthFormatter = remember(strings.locale) {
         DateTimeFormatter.ofPattern("MMMM yyyy", strings.locale)

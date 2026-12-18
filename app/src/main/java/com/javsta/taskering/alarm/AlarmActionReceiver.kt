@@ -1,24 +1,67 @@
 package com.javsta.taskering.alarm
 
+import android.app.AlarmManager
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import com.javsta.taskering.domain.TaskRepository
 
 class AlarmActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_COMPLETE = "com.javsta.taskering.ACTION_COMPLETE"
-        const val ACTION_DISMISS = "com.javsta.taskering.ACTION_DISMISS"
+        const val ACTION_SNOOZE = "com.javsta.taskering.ACTION_SNOOZE"
+        const val PREFS_NAME = "taskering_prefs"
+        const val KEY_SNOOZE_MINUTES = "snooze_minutes"
+        const val DEFAULT_SNOOZE_MINUTES = 10
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         val taskId = intent.getLongExtra("TASK_ID", -1L)
         val alarmId = intent.getIntExtra("ALARM_ID", -1)
+        val title = intent.getStringExtra("TASK_TITLE")
+        val soundUri = intent.getStringExtra("SOUND_URI")
+        val isEnglish = intent.getBooleanExtra("IS_ENGLISH", false)
 
-        if (intent.action == ACTION_COMPLETE || intent.action == null) {
-            if (taskId != -1L && alarmId != -1) {
-                TaskRepository.completeReminderSlot(context, taskId, alarmId)
+        when (intent.action) {
+            ACTION_COMPLETE, null -> {
+                if (taskId != -1L && alarmId != -1) {
+                    TaskRepository.completeReminderSlot(context, taskId, alarmId)
+                }
+            }
+            ACTION_SNOOZE -> {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val snoozeMinutes = prefs.getInt(KEY_SNOOZE_MINUTES, DEFAULT_SNOOZE_MINUTES)
+                val triggerMillis = System.currentTimeMillis() + snoozeMinutes * 60_000L
+
+                val snoozeIntent = Intent(context, AlarmReceiver::class.java).apply {
+                    putExtra("TASK_ID", taskId)
+                    putExtra("TASK_TITLE", title)
+                    putExtra("ALARM_ID", alarmId)
+                    putExtra("SOUND_URI", soundUri)
+                    putExtra("IS_ENGLISH", isEnglish)
+                }
+
+                val pendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    alarmId,
+                    snoozeIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+                try {
+                    if (canExact) {
+                        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
+                    } else {
+                        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
+                    }
+                } catch (_: SecurityException) {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
+                }
             }
         }
 

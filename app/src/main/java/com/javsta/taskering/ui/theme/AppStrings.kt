@@ -89,9 +89,9 @@ data class AppStrings(
     val editAction: String,
     val snoozeAction: String,
     val closeAction: String,
-    //Para errores
+    // Errores de validación
     val pastDateError: String,
-    val pastTimeError: String,
+    val pastTimeError: String
 )
 
 val SpanishStrings = AppStrings(
@@ -175,7 +175,7 @@ val SpanishStrings = AppStrings(
     snoozeAction = "Posponer",
     closeAction = "Cerrar",
     pastDateError = "No pueden configurarse fechas anteriores",
-    pastTimeError = "No pueden colocarse horas pasadas",
+    pastTimeError = "No pueden colocarse horas pasadas"
 )
 
 val EnglishStrings = AppStrings(
@@ -259,7 +259,7 @@ val EnglishStrings = AppStrings(
     snoozeAction = "Snooze",
     closeAction = "Close",
     pastDateError = "Past dates cannot be set",
-    pastTimeError = "Past times cannot be set",
+    pastTimeError = "Past times cannot be set"
 )
 
 val LocalStrings = staticCompositionLocalOf { SpanishStrings }

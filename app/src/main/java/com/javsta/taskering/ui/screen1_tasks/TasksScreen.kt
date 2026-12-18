@@ -47,7 +47,9 @@ import androidx.compose.ui.layout.layout
 @Composable
 fun TasksScreen(
     tasks: MutableList<Task>,
-    soundUriString: String?
+    soundUriString: String?,
+    editTaskIdFromNotification: Long? = null,
+    onEditTaskHandled: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -56,6 +58,16 @@ fun TasksScreen(
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var selectedDayExpanded by remember { mutableStateOf(true) }
     var futureExpanded by remember { mutableStateOf(true) }
+
+    LaunchedEffect(editTaskIdFromNotification, tasks.size) {
+        if (editTaskIdFromNotification != null) {
+            val target = tasks.firstOrNull { it.id == editTaskIdFromNotification }
+            if (target != null) {
+                editingTask = target
+                onEditTaskHandled()
+            }
+        }
+    }
 
     val today = remember { LocalDate.now() }
 
@@ -636,7 +648,6 @@ fun MultiReminderDialog(
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
                     ) {
-                        // Reloj escalado al 85% ajustando también su espacio real (sin huecos arriba ni abajo)
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -655,7 +666,6 @@ fun MultiReminderDialog(
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        // Botón superior: "Repetir recordatorio"
                         FilledTonalButton(
                             onClick = { showRepeatDialog = true },
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
@@ -670,7 +680,6 @@ fun MultiReminderDialog(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // Fila de botones: "Añadir" y "Añadir otro"
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -729,7 +738,6 @@ fun MultiReminderDialog(
                             }
                         }
 
-                        // Recordatorios confirmados
                         if (repeatRule?.isInfinite == true) {
                             val rule = repeatRule!!
                             val freqName = when (rule.frequency) {

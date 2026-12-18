@@ -20,7 +20,8 @@ object TaskRepository {
     private const val PREFS_NAME = "taskering_storage"
     private const val KEY_TASKS = "saved_tasks_json"
 
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Un solo hilo de escritura evita que dos guardados rápidos se sobrescriban en desorden
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     val tasks = mutableStateListOf<Task>()
     private var isLoaded = false
@@ -73,7 +74,12 @@ object TaskRepository {
         }
     }
 
-    fun completeReminderSlot(context: Context, taskId: Long, reminderId: Int) {
+    fun completeReminderSlot(
+        context: Context,
+        taskId: Long,
+        reminderId: Int,
+        soundUriString: String? = null
+    ) {
         init(context)
         val index = tasks.indexOfFirst { it.id == taskId }
         if (index == -1) return
@@ -86,7 +92,8 @@ object TaskRepository {
         }.toMutableList()
 
         val rule = task.repeatRule
-        if (rule != null && rule.isInfinite) {
+        val isInfinite = rule?.isInfinite == true
+        if (isInfinite && rule != null) {
             val nextDate = rule.nextDateAfter(targetSlot.date)
             if (updatedReminders.none { it.date == nextDate && it.time == rule.time }) {
                 updatedReminders.add(ReminderSlot(date = nextDate, time = rule.time))
@@ -97,7 +104,9 @@ object TaskRepository {
             .filter { it.date == targetSlot.date }
             .all { it.isDone }
 
-        val nowCompleted = if (allSameDayDone) true else task.isCompleted
+        val allDone = !isInfinite && updatedReminders.all { it.isDone }
+        val nowCompleted = if (allSameDayDone || allDone) true else task.isCompleted
+
         val updatedTask = task.copy(
             reminders = updatedReminders,
             isCompleted = nowCompleted,
@@ -106,8 +115,10 @@ object TaskRepository {
         tasks[index] = updatedTask
         saveToDiskAsync(context.applicationContext)
 
-        if (rule != null && rule.isInfinite) {
-            AlarmScheduler.scheduleTaskAlarms(context.applicationContext, updatedTask, null)
+        if (isInfinite) {
+            AlarmScheduler.scheduleTaskAlarms(context.applicationContext, updatedTask, soundUriString)
+        } else if (allDone) {
+            AlarmScheduler.cancelTaskAlarms(context.applicationContext, updatedTask)
         }
     }
 
@@ -137,7 +148,7 @@ object TaskRepository {
         }
     }
 
-    fun cleanupPreviousDayCompleted(context: Context) {
+    fun cleanupPreviousDayCompleted(context: Context, soundUriString: String? = null) {
         val today = LocalDate.now()
         var changed = false
         val iterator = tasks.listIterator()
@@ -157,7 +168,7 @@ object TaskRepository {
                 }
 
                 val wasCompletedBeforeToday = task.isCompleted &&
-                        (task.completedDate == null || task.completedDate.isBefore(today))
+                    (task.completedDate == null || task.completedDate.isBefore(today))
 
                 if (wasCompletedBeforeToday || futureOrToday.size != task.reminders.size) {
                     val refreshed = task.copy(
@@ -166,7 +177,7 @@ object TaskRepository {
                         completedDate = if (wasCompletedBeforeToday) null else task.completedDate
                     )
                     iterator.set(refreshed)
-                    AlarmScheduler.scheduleTaskAlarms(context.applicationContext, refreshed, null)
+                    AlarmScheduler.scheduleTaskAlarms(context.applicationContext, refreshed, soundUriString)
                     changed = true
                 }
                 continue

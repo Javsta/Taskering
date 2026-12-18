@@ -22,7 +22,8 @@ class AlarmReceiver : BroadcastReceiver() {
         val channelName = if (isEnglish) "Taskering Alarms" else "Alarmas de Taskering"
         val channelDesc = if (isEnglish) "Scheduled reminder notifications" else "Notificaciones de recordatorios programados"
         val completeText = if (isEnglish) "Complete" else "Completar"
-        val dismissText = if (isEnglish) "Dismiss" else "Descartar"
+        val editText = if (isEnglish) "Edit" else "Editar"
+        val snoozeText = if (isEnglish) "Snooze" else "Posponer"
 
         val taskId = intent.getLongExtra("TASK_ID", -1L)
         val title = intent.getStringExtra("TASK_TITLE") ?: defaultTitle
@@ -39,6 +40,7 @@ class AlarmReceiver : BroadcastReceiver() {
             )
         }
 
+        // Al tocar el cuerpo de la notificación: abrir la app
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -51,6 +53,7 @@ class AlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        // Botón 1: Completar
         val completeIntent = Intent(context, AlarmActionReceiver::class.java).apply {
             action = AlarmActionReceiver.ACTION_COMPLETE
             putExtra("TASK_ID", taskId)
@@ -63,14 +66,34 @@ class AlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val dismissIntent = Intent(context, AlarmActionReceiver::class.java).apply {
-            action = AlarmActionReceiver.ACTION_DISMISS
-            putExtra("ALARM_ID", alarmId)
+        // Botón 2: Editar (abre directamente la configuración del recordatorio)
+        val editIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("OPEN_EDIT_TASK_ID", taskId)
+            putExtra("NOTIFICATION_ALARM_ID", alarmId)
         }
-        val dismissPendingIntent = PendingIntent.getBroadcast(
+        val editPendingIntent = PendingIntent.getActivity(
+            context,
+            alarmId + 150000,
+            editIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // Botón 3: Posponer
+        val snoozeIntent = Intent(context, AlarmActionReceiver::class.java).apply {
+            action = AlarmActionReceiver.ACTION_SNOOZE
+            putExtra("TASK_ID", taskId)
+            putExtra("ALARM_ID", alarmId)
+            putExtra("TASK_TITLE", title)
+            putExtra("SOUND_URI", soundUri)
+            putExtra("IS_ENGLISH", isEnglish)
+        }
+        val snoozePendingIntent = PendingIntent.getBroadcast(
             context,
             alarmId + 100000,
-            dismissIntent,
+            snoozeIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -109,7 +132,8 @@ class AlarmReceiver : BroadcastReceiver() {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openAppPendingIntent)
             .addAction(android.R.drawable.ic_menu_send, completeText, completePendingIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, dismissText, dismissPendingIntent)
+            .addAction(android.R.drawable.ic_menu_edit, editText, editPendingIntent)
+            .addAction(android.R.drawable.ic_popup_reminder, snoozeText, snoozePendingIntent)
             .setAutoCancel(true)
             .build()
 

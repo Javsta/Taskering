@@ -1,5 +1,6 @@
 package com.javsta.taskering.ui.navigation
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -14,7 +15,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.*
+import com.javsta.taskering.alarm.AlarmActionReceiver
 import com.javsta.taskering.domain.TaskRepository
 import com.javsta.taskering.ui.screen1_tasks.TasksScreen
 import com.javsta.taskering.ui.screen2_cal.CalendarScreen
@@ -35,15 +38,40 @@ fun MainAppScaffold(
     onLanguageChange: (Int) -> Unit,
     accentColors: List<Color>,
     selectedAccentIndex: Int,
-    onAccentSelected: (Int) -> Unit
+    onAccentSelected: (Int) -> Unit,
+    editTaskIdFromNotification: Long? = null,
+    onEditTaskHandled: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val prefs = remember {
+        context.getSharedPreferences(AlarmActionReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
     val strings = LocalStrings.current
     val navController = rememberNavController()
     val items = listOf(BottomNavItem.Tasks, BottomNavItem.Calendar, BottomNavItem.Settings)
     val tasks = TaskRepository.tasks
     var selectedSoundUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var snoozeMinutes by remember {
+        mutableIntStateOf(
+            prefs.getInt(
+                AlarmActionReceiver.KEY_SNOOZE_MINUTES,
+                AlarmActionReceiver.DEFAULT_SNOOZE_MINUTES
+            )
+        )
+    }
     val selectedCalendarIds = remember { mutableStateListOf<Long>() }
     var initializedCalendars by remember { mutableStateOf(false) }
+
+    LaunchedEffect(editTaskIdFromNotification) {
+        if (editTaskIdFromNotification != null && editTaskIdFromNotification != -1L) {
+            navController.navigate(BottomNavItem.Tasks.route) {
+                popUpTo(navController.graph.startDestinationId) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -85,7 +113,9 @@ fun MainAppScaffold(
             composable(BottomNavItem.Tasks.route) {
                 TasksScreen(
                     tasks = tasks,
-                    soundUriString = selectedSoundUri
+                    soundUriString = selectedSoundUri,
+                    editTaskIdFromNotification = editTaskIdFromNotification,
+                    onEditTaskHandled = onEditTaskHandled
                 )
             }
             composable(BottomNavItem.Calendar.route) {
@@ -111,6 +141,11 @@ fun MainAppScaffold(
                     onAccentSelected = onAccentSelected,
                     selectedSoundUri = selectedSoundUri,
                     onSoundSelected = { selectedSoundUri = it },
+                    selectedSnoozeMinutes = snoozeMinutes,
+                    onSnoozeMinutesSelected = { minutes ->
+                        snoozeMinutes = minutes
+                        prefs.edit().putInt(AlarmActionReceiver.KEY_SNOOZE_MINUTES, minutes).apply()
+                    },
                     selectedCalendarIds = selectedCalendarIds,
                     initializedCalendars = initializedCalendars,
                     onInitCalendars = { ids ->

@@ -60,6 +60,14 @@ fun MainAppScaffold(
             )
         )
     }
+    var snoozeShowSheet by remember {
+        mutableStateOf(
+            prefs.getBoolean(
+                AlarmActionReceiver.KEY_SNOOZE_SHOW_SHEET,
+                AlarmActionReceiver.DEFAULT_SNOOZE_SHOW_SHEET
+            )
+        )
+    }
     val selectedCalendarIds = remember { mutableStateListOf<Long>() }
     var initializedCalendars by remember { mutableStateOf(false) }
 
@@ -142,9 +150,14 @@ fun MainAppScaffold(
                     selectedSoundUri = selectedSoundUri,
                     onSoundSelected = { selectedSoundUri = it },
                     selectedSnoozeMinutes = snoozeMinutes,
-                    onSnoozeMinutesSelected = { minutes ->
+                    snoozeShowSheet = snoozeShowSheet,
+                    onSnoozeConfigChanged = { minutes, showSheet ->
                         snoozeMinutes = minutes
-                        prefs.edit().putInt(AlarmActionReceiver.KEY_SNOOZE_MINUTES, minutes).apply()
+                        snoozeShowSheet = showSheet
+                        prefs.edit()
+                            .putInt(AlarmActionReceiver.KEY_SNOOZE_MINUTES, minutes)
+                            .putBoolean(AlarmActionReceiver.KEY_SNOOZE_SHOW_SHEET, showSheet)
+                            .apply()
                     },
                     selectedCalendarIds = selectedCalendarIds,
                     initializedCalendars = initializedCalendars,

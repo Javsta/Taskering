@@ -15,7 +15,9 @@ class AlarmActionReceiver : BroadcastReceiver() {
         const val ACTION_SNOOZE = "com.javsta.taskering.ACTION_SNOOZE"
         const val PREFS_NAME = "taskering_prefs"
         const val KEY_SNOOZE_MINUTES = "snooze_minutes"
+        const val KEY_SNOOZE_SHOW_SHEET = "snooze_show_sheet"
         const val DEFAULT_SNOOZE_MINUTES = 10
+        const val DEFAULT_SNOOZE_SHOW_SHEET = false
 
         fun scheduleSnooze(
             context: Context,
@@ -26,7 +28,8 @@ class AlarmActionReceiver : BroadcastReceiver() {
             isEnglish: Boolean,
             snoozeMinutes: Int
         ) {
-            val triggerMillis = System.currentTimeMillis() + snoozeMinutes * 60_000L
+            val safeMinutes = snoozeMinutes.coerceAtLeast(1)
+            val triggerMillis = System.currentTimeMillis() + safeMinutes * 60_000L
             val snoozeIntent = Intent(context, AlarmReceiver::class.java).apply {
                 putExtra("TASK_ID", taskId)
                 putExtra("TASK_TITLE", title)

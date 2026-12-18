@@ -1,6 +1,9 @@
 package com.javsta.taskering
 
 import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
@@ -23,10 +26,13 @@ import com.javsta.taskering.ui.theme.SpanishStrings
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    private var pendingEditTaskId by mutableStateOf<Long?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         TaskRepository.init(applicationContext)
+        handleNotificationIntent(intent)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val requestPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -48,7 +54,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-       val accentColors = listOf(
+            val accentColors = listOf(
                 Color(0xFF6750A4), // 0: Morado (Predeterminado)
                 Color(0xFF1976D2), // 1: Azul
                 Color(0xFF2E7D32), // 2: Verde
@@ -112,15 +118,36 @@ class MainActivity : ComponentActivity() {
                         onLanguageChange = { languageMode = it },
                         accentColors = accentColors,
                         selectedAccentIndex = selectedAccentIndex,
-                        onAccentSelected = { selectedAccentIndex = it }
+                        onAccentSelected = { selectedAccentIndex = it },
+                        editTaskIdFromNotification = pendingEditTaskId,
+                        onEditTaskHandled = { pendingEditTaskId = null }
                     )
                 }
             }
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
     override fun onResume() {
         super.onResume()
         TaskRepository.cleanupPreviousDayCompleted(applicationContext)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        val taskId = intent?.getLongExtra("OPEN_EDIT_TASK_ID", -1L) ?: -1L
+        if (taskId != -1L) {
+            pendingEditTaskId = taskId
+            val alarmId = intent?.getIntExtra("NOTIFICATION_ALARM_ID", -1) ?: -1
+            if (alarmId != -1) {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.cancel(alarmId)
+            }
+            intent?.removeExtra("OPEN_EDIT_TASK_ID")
+        }
     }
 }

@@ -44,6 +44,8 @@ fun SettingsScreen(
     onAccentSelected: (Int) -> Unit,
     selectedSoundUri: String?,
     onSoundSelected: (String?) -> Unit,
+    selectedSnoozeMinutes: Int,
+    onSnoozeMinutesSelected: (Int) -> Unit,
     selectedCalendarIds: MutableList<Long>,
     initializedCalendars: Boolean,
     onInitCalendars: (List<Long>) -> Unit
@@ -51,6 +53,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val strings = LocalStrings.current
 
+    var showSnoozeDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showCalendarsDialog by remember { mutableStateOf(false) }
 
@@ -59,6 +62,15 @@ fun SettingsScreen(
             Pair(strings.themeAuto, 0),
             Pair(strings.themeDark, 2),
             Pair(strings.themeLight, 1)
+        )
+    }
+
+    val snoozeOptions = remember(strings) {
+        listOf(
+            10 to strings.snooze10Min,
+            30 to strings.snooze30Min,
+            60 to strings.snooze1Hour,
+            180 to strings.snooze3Hours
         )
     }
 
@@ -193,6 +205,28 @@ fun SettingsScreen(
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
+        // Apartado Posponer recordatorio (abre ventana de diálogo)
+        Text(strings.snoozeTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { showSnoozeDialog = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    snoozeOptions.firstOrNull { it.first == selectedSnoozeMinutes }?.second
+                        ?: strings.snooze10Min
+                )
+                Icon(Icons.Default.ChevronRight, contentDescription = null)
+            }
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+
         // Apartado Idioma (abre ventana de diálogo)
         Text(strings.languageTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
@@ -228,6 +262,53 @@ fun SettingsScreen(
                 Icon(Icons.Default.ChevronRight, contentDescription = null)
             }
         }
+    }
+
+    // Ventana para seleccionar tiempo de Posponer recordatorio
+    if (showSnoozeDialog) {
+        var tempSnoozeMinutes by remember { mutableIntStateOf(selectedSnoozeMinutes) }
+
+        AlertDialog(
+            onDismissRequest = { showSnoozeDialog = false },
+            title = { Text(strings.snoozeDialogTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    snoozeOptions.forEach { (minutes, label) ->
+                        val isSelected = tempSnoozeMinutes == minutes
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { tempSnoozeMinutes = minutes }
+                                .padding(vertical = 6.dp, horizontal = 4.dp)
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { tempSnoozeMinutes = minutes }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSnoozeMinutesSelected(tempSnoozeMinutes)
+                        showSnoozeDialog = false
+                    }
+                ) {
+                    Text(strings.acceptButton)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSnoozeDialog = false }) {
+                    Text(strings.cancelButton)
+                }
+            }
+        )
     }
 
     // Ventana para seleccionar Idioma

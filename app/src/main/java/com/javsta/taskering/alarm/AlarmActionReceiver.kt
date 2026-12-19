@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.javsta.taskering.domain.TaskRepository
+import java.time.LocalDate
 
 class AlarmActionReceiver : BroadcastReceiver() {
     companion object {
@@ -73,14 +74,32 @@ class AlarmActionReceiver : BroadcastReceiver() {
                         TaskRepository.init(context.applicationContext)
                     }
 
-                    TaskRepository.completeReminderSlot(context, taskId, alarmId, soundUri)
+                    val existingTask = TaskRepository.tasks.firstOrNull { it.id == taskId }
+                    if (existingTask?.repeatRule?.isInfinite == true) {
+                        val updated = TaskRepository.completeTaskForDate(
+                            context = context,
+                            taskId = taskId,
+                            date = LocalDate.now()
+                        )
+                        if (updated != null) {
+                            AlarmScheduler.cancelTaskAlarms(context, existingTask)
+                            AlarmScheduler.scheduleTaskAlarms(
+                                context = context,
+                                task = updated,
+                                soundUriString = soundUri,
+                                isEnglish = isEnglish
+                            )
+                        }
+                    } else {
+                        TaskRepository.completeReminderSlot(context, taskId, alarmId, soundUri)
 
-                    val task = TaskRepository.tasks.firstOrNull { it.id == taskId }
-                    if (task != null && !task.isCompleted && task.repeatRule?.isInfinite != true) {
-                        val hasOtherPending = task.reminders.any { !it.isDone && it.id != alarmId }
-                        if (!hasOtherPending) {
-                            TaskRepository.toggleTaskComplete(context, taskId)
-                            AlarmScheduler.cancelTaskAlarms(context, task)
+                        val task = TaskRepository.tasks.firstOrNull { it.id == taskId }
+                        if (task != null && !task.isCompleted) {
+                            val hasOtherPending = task.reminders.any { !it.isDone && it.id != alarmId }
+                            if (!hasOtherPending) {
+                                TaskRepository.toggleTaskComplete(context, taskId)
+                                AlarmScheduler.cancelTaskAlarms(context, task)
+                            }
                         }
                     }
                 }

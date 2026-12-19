@@ -92,9 +92,7 @@ data class AppStrings(
     // Errores de validación
     val pastDateError: String,
     val pastTimeError: String,
-    val pastDateError: String,
-    val pastTimeError: String,
-    val configureTimeFirstError: String 
+    val configureTimeFirstError: String
 )
 
 val SpanishStrings = AppStrings(
@@ -179,9 +177,7 @@ val SpanishStrings = AppStrings(
     closeAction = "Cerrar",
     pastDateError = "No pueden configurarse fechas anteriores",
     pastTimeError = "No pueden colocarse horas pasadas",
-    pastDateError = "No pueden configurarse fechas anteriores",
-    pastTimeError = "No pueden colocarse horas pasadas",
-    configureTimeFirstError = "Configure primero una hora" 
+    configureTimeFirstError = "Configure primero una hora"
 )
 
 val EnglishStrings = AppStrings(
@@ -266,9 +262,8 @@ val EnglishStrings = AppStrings(
     closeAction = "Close",
     pastDateError = "Past dates cannot be set",
     pastTimeError = "Past times cannot be set",
-    pastDateError = "Past dates cannot be set",
-    pastTimeError = "Past times cannot be set",
     configureTimeFirstError = "Please set a time first"
 )
 
 val LocalStrings = staticCompositionLocalOf { SpanishStrings }
+```[cite: 9]

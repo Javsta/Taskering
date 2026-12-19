@@ -89,7 +89,10 @@ fun TasksScreen(
         derivedStateOf {
             tasks.filter { task ->
                 task.reminders.any { it.date == selectedDate } ||
-                    (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(selectedDate))
+                    (task.repeatRule?.isInfinite == true && (
+                        task.repeatRule.matchesDate(selectedDate) ||
+                            task.completedDates.contains(selectedDate)
+                        ))
             }
         }
     }
@@ -319,7 +322,10 @@ fun WeeklyStripHeader(
             weekDays.associateWith { date ->
                 tasks.count { task ->
                     task.reminders.any { it.date == date } ||
-                        (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(date))
+                        (task.repeatRule?.isInfinite == true && (
+                            task.repeatRule.matchesDate(date) ||
+                                task.completedDates.contains(date)
+                            ))
                 }
             }
         }
@@ -470,6 +476,12 @@ fun TaskSwipeRow(
         MaterialTheme.colorScheme.surfaceContainerLow
     }
 
+    val isCompletedForRow = if (task.repeatRule?.isInfinite == true && displayDate != null) {
+        task.completedDates.contains(displayDate)
+    } else {
+        task.isCompleted
+    }
+
     val offsetX = remember { Animatable(0f) }
     val editThresholdPx = with(density) { 64.dp.toPx() }
     val deleteThresholdPx = with(density) { 165.dp.toPx() }
@@ -561,15 +573,15 @@ fun TaskSwipeRow(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(if (task.isCompleted) Color(0xFF4CAF50) else pageBgColor)
-                        .border(1.5.dp, if (task.isCompleted) Color(0xFF4CAF50) else Color.Gray, CircleShape)
+                        .background(if (isCompletedForRow) Color(0xFF4CAF50) else pageBgColor)
+                        .border(1.5.dp, if (isCompletedForRow) Color(0xFF4CAF50) else Color.Gray, CircleShape)
                         .clickable { onCompleteToggle() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = strings.completeDesc,
-                        tint = if (task.isCompleted) Color.White else pageBgColor,
+                        tint = if (isCompletedForRow) Color.White else pageBgColor,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -580,7 +592,7 @@ fun TaskSwipeRow(
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = if (task.isImportant) FontWeight.SemiBold else FontWeight.Normal,
                         color = MaterialTheme.colorScheme.onSurface,
-                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                        textDecoration = if (isCompletedForRow) TextDecoration.LineThrough else TextDecoration.None
                     )
                     val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter) {
                         if (task.repeatRule?.isInfinite == true) {
@@ -804,7 +816,7 @@ fun MultiReminderDialog(
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                       FilledTonalButton(
+                        FilledTonalButton(
                             onClick = {
                                 if (!hasConfiguredTime && reminderList.isEmpty() && repeatRule == null) {
                                     validationErrorMessage = strings.configureTimeFirstError
@@ -835,6 +847,7 @@ fun MultiReminderDialog(
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)

@@ -2,6 +2,7 @@ package com.javsta.taskering.ui.screen1_tasks
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,10 +32,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -482,7 +486,6 @@ fun TaskSwipeRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
     ) {
-        // Fondo visible al deslizar
         if (currentOffset != 0f) {
             val bgColor = when {
                 isDeleteZone -> deleteRed
@@ -510,7 +513,6 @@ fun TaskSwipeRow(
             }
         }
 
-        // Tarjeta principal deslizable
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -580,7 +582,7 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                     )
-                    val summary = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter) {
+                    val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter) {
                         if (task.repeatRule?.isInfinite == true) {
                             val rule = task.repeatRule
                             val targetDate = when {
@@ -592,24 +594,30 @@ fun TaskSwipeRow(
                                     rule.nextDateAfter(LocalDate.now().minusDays(1))
                                 }
                             }
-                            "∞ $targetDate • %02d:%02d".format(rule.time.hour, rule.time.minute)
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = importantRed, fontWeight = FontWeight.Bold)) {
+                                    append("∞ ")
+                                }
+                                append("$targetDate • %02d:%02d".format(rule.time.hour, rule.time.minute))
+                            }
                         } else {
                             val visibleReminders = when {
                                 displayDate != null -> task.reminders.filter { it.date == displayDate }.ifEmpty { task.reminders }
                                 onlyFutureAfter != null -> task.reminders.filter { it.date.isAfter(onlyFutureAfter) }.sortedBy { it.date }
                                 else -> task.reminders
                             }
-                            visibleReminders.take(5).joinToString(" | ") {
+                            val text = visibleReminders.take(5).joinToString(" | ") {
                                 if (hideDate) {
                                     "%02d:%02d".format(it.time.hour, it.time.minute)
                                 } else {
                                     "${it.date} %02d:%02d".format(it.time.hour, it.time.minute)
                                 }
                             } + if (visibleReminders.size > 5) " (+${visibleReminders.size - 5})" else ""
+                            buildAnnotatedString { append(text) }
                         }
                     }
                     Text(
-                        text = summary,
+                        text = summaryText,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -671,6 +679,14 @@ fun MultiReminderDialog(
             initialMinute = initialMinute,
             is24Hour = true
         )
+    }
+
+    var hasConfiguredTime by remember { mutableStateOf(initialTask != null) }
+
+    LaunchedEffect(timePickerState.hour, timePickerState.minute) {
+        if (timePickerState.hour != initialHour || timePickerState.minute != initialMinute) {
+            hasConfiguredTime = true
+        }
     }
 
     LaunchedEffect(step) {
@@ -790,7 +806,7 @@ fun MultiReminderDialog(
 
                         FilledTonalButton(
                             onClick = {
-                                if (reminderList.isEmpty() && repeatRule == null) {
+                                if (!hasConfiguredTime && reminderList.isEmpty() && repeatRule == null) {
                                     validationErrorMessage = strings.configureTimeFirstError
                                 } else {
                                     showRepeatDialog = true
@@ -825,6 +841,7 @@ fun MultiReminderDialog(
                                     } else if (d == todayDate && t.isBefore(LocalTime.of(nowTime.hour, nowTime.minute))) {
                                         validationErrorMessage = strings.pastTimeError
                                     } else {
+                                        hasConfiguredTime = true
                                         editingSlotId?.let { idToReplace ->
                                             reminderList.removeAll { it.id == idToReplace }
                                             editingSlotId = null
@@ -853,9 +870,26 @@ fun MultiReminderDialog(
 
                             OutlinedButton(
                                 onClick = {
-                                    if (reminderList.isEmpty() && repeatRule == null) {
+                                    if (!hasConfiguredTime && reminderList.isEmpty() && repeatRule == null) {
                                         validationErrorMessage = strings.configureTimeFirstError
                                     } else {
+                                        if (reminderList.isEmpty() && repeatRule == null) {
+                                            val millis = datePickerState.selectedDateMillis ?: return@OutlinedButton
+                                            val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                            val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                                            val todayDate = LocalDate.now()
+                                            val nowTime = LocalTime.now()
+
+                                            if (d.isBefore(todayDate)) {
+                                                validationErrorMessage = strings.pastDateError
+                                                return@OutlinedButton
+                                            } else if (d == todayDate && t.isBefore(LocalTime.of(nowTime.hour, nowTime.minute))) {
+                                                validationErrorMessage = strings.pastTimeError
+                                                return@OutlinedButton
+                                            } else {
+                                                reminderList.add(ReminderSlot(date = d, time = t))
+                                            }
+                                        }
                                         editingSlotId = null
                                         step = 2
                                     }
@@ -895,7 +929,12 @@ fun MultiReminderDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "∞ $nextDate • %02d:%02d".format(rule.time.hour, rule.time.minute),
+                                    text = buildAnnotatedString {
+                                        withStyle(SpanStyle(color = Color(0xFFE53935), fontWeight = FontWeight.Bold)) {
+                                            append("∞ ")
+                                        }
+                                        append("$nextDate • %02d:%02d".format(rule.time.hour, rule.time.minute))
+                                    },
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.primary,
@@ -935,6 +974,7 @@ fun MultiReminderDialog(
                                                 .toEpochMilli()
                                             initialHour = slot.time.hour
                                             initialMinute = slot.time.minute
+                                            hasConfiguredTime = true
                                             timePickerSeed++
                                             step = 2
                                         }
@@ -1045,7 +1085,7 @@ fun MultiReminderDialog(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
-                    border = androidx.compose.foundation.BorderStroke(
+                    border = BorderStroke(
                         width = 1.5.dp,
                         color = MaterialTheme.colorScheme.error
                     ),

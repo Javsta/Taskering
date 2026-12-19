@@ -266,4 +266,3 @@ val EnglishStrings = AppStrings(
 )
 
 val LocalStrings = staticCompositionLocalOf { SpanishStrings }
-```[cite: 9]

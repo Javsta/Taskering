@@ -1,8 +1,11 @@
 package com.javsta.taskering.ui.screen1_tasks
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,14 +25,17 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.javsta.taskering.alarm.AlarmScheduler
@@ -40,9 +46,11 @@ import com.javsta.taskering.domain.model.RepeatRule
 import com.javsta.taskering.domain.model.Task
 import com.javsta.taskering.ui.theme.LocalStrings
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
+import kotlin.math.roundToInt
 
 @Composable
 fun TasksScreen(
@@ -85,12 +93,8 @@ fun TasksScreen(
     val futureTasks by remember {
         derivedStateOf {
             tasks.filter { task ->
-                val isOnSelected = task.reminders.any { it.date == selectedDate } ||
-                    (task.repeatRule?.isInfinite == true && task.repeatRule.matchesDate(selectedDate))
-                !isOnSelected && (
-                    task.reminders.any { it.date.isAfter(selectedDate) } ||
-                        (task.repeatRule?.isInfinite == true && task.repeatRule.nextDateAfter(selectedDate).isAfter(selectedDate))
-                    )
+                task.reminders.any { it.date.isAfter(selectedDate) } ||
+                    (task.repeatRule?.isInfinite == true && task.repeatRule.nextDateAfter(selectedDate).isAfter(selectedDate))
             }
         }
     }
@@ -187,10 +191,12 @@ fun TasksScreen(
                     )
                 }
                 if (selectedDayExpanded) {
-                    items(selectedDayTasks, key = { it.id }) { task ->
+                    items(selectedDayTasks, key = { "day_${it.id}" }) { task ->
                         TaskSwipeRow(
                             task = task,
                             hideDate = selectedDate == today,
+                            displayDate = selectedDate,
+                            onlyFutureAfter = null,
                             onCompleteToggle = {
                                 val updated = TaskRepository.toggleTaskComplete(context, task.id)
                                 if (updated != null) {
@@ -207,6 +213,9 @@ fun TasksScreen(
                             onEditRequest = {
                                 editingInitialStep = 2
                                 editingTask = task
+                            },
+                            onDeleteRequest = {
+                                TaskRepository.deleteTask(context, task.id)
                             }
                         )
                     }
@@ -221,10 +230,12 @@ fun TasksScreen(
                     )
                 }
                 if (futureExpanded) {
-                    items(futureTasks, key = { it.id }) { task ->
+                    items(futureTasks, key = { "future_${it.id}" }) { task ->
                         TaskSwipeRow(
                             task = task,
                             hideDate = false,
+                            displayDate = null,
+                            onlyFutureAfter = selectedDate,
                             onCompleteToggle = {
                                 val updated = TaskRepository.toggleTaskComplete(context, task.id)
                                 if (updated != null) {
@@ -241,6 +252,9 @@ fun TasksScreen(
                             onEditRequest = {
                                 editingInitialStep = 2
                                 editingTask = task
+                            },
+                            onDeleteRequest = {
+                                TaskRepository.deleteTask(context, task.id)
                             }
                         )
                     }
@@ -405,26 +419,45 @@ fun CategoryHeader(title: String, expanded: Boolean, onToggle: () -> Unit) {
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
         )
-        Icon(
-            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onBackground
-        )
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .border(
+                    width = 1.5.dp,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskSwipeRow(
     task: Task,
     hideDate: Boolean = false,
+    displayDate: LocalDate? = null,
+    onlyFutureAfter: LocalDate? = null,
     onCompleteToggle: () -> Unit,
     onImportantToggle: () -> Unit,
-    onEditRequest: () -> Unit
+    onEditRequest: () -> Unit,
+    onDeleteRequest: () -> Unit
 ) {
     val strings = LocalStrings.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+
     val pageBgColor = MaterialTheme.colorScheme.background
     val importantRed = Color(0xFFE53935)
+    val deleteRed = Color(0xFFD32F2F)
     val editBlue = Color(0xFF1976D2)
 
     val cardContainerColor = if (task.isImportant) {
@@ -433,45 +466,86 @@ fun TaskSwipeRow(
         MaterialTheme.colorScheme.surfaceContainerLow
     }
 
-    val swipeState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    onEditRequest()
-                    false
-                }
-                SwipeToDismissBoxValue.EndToStart -> {
-                    onImportantToggle()
-                    false
-                }
-                else -> false
-            }
-        }
-    )
+    val offsetX = remember { Animatable(0f) }
+    val editThresholdPx = with(density) { 64.dp.toPx() }
+    val deleteThresholdPx = with(density) { 165.dp.toPx() }
+    val importantThresholdPx = with(density) { 72.dp.toPx() }
+    val maxDragRightPx = with(density) { 230.dp.toPx() }
+    val maxDragLeftPx = with(density) { 120.dp.toPx() }
 
-    SwipeToDismissBox(
-        state = swipeState,
-        backgroundContent = {
-            val isRightToLeft = swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart
-            val bgColor = if (isRightToLeft) importantRed else editBlue
+    val currentOffset = offsetX.value
+    val isSwipingRight = currentOffset > 0f
+    val isDeleteZone = currentOffset >= deleteThresholdPx
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+    ) {
+        // Fondo visible al deslizar
+        if (currentOffset != 0f) {
+            val bgColor = when {
+                isDeleteZone -> deleteRed
+                isSwipingRight -> editBlue
+                else -> importantRed
+            }
+            val icon = when {
+                isDeleteZone -> Icons.Default.Delete
+                isSwipingRight -> Icons.Default.Edit
+                else -> Icons.Default.Flag
+            }
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(12.dp))
+                    .matchParentSize()
                     .background(bgColor)
-                    .padding(horizontal = 16.dp),
-                contentAlignment = if (isRightToLeft) Alignment.CenterEnd else Alignment.CenterStart
+                    .padding(horizontal = 18.dp),
+                contentAlignment = if (isSwipingRight) Alignment.CenterStart else Alignment.CenterEnd
             ) {
                 Icon(
-                    imageVector = if (isRightToLeft) Icons.Default.Flag else Icons.Default.Edit,
+                    imageVector = icon,
                     contentDescription = null,
-                    tint = Color.White
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }
-    ) {
+
+        // Tarjeta principal deslizable
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .pointerInput(task.id) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { _, dragAmount ->
+                            scope.launch {
+                                val next = (offsetX.value + dragAmount).coerceIn(-maxDragLeftPx, maxDragRightPx)
+                                offsetX.snapTo(next)
+                            }
+                        },
+                        onDragEnd = {
+                            scope.launch {
+                                when {
+                                    offsetX.value >= deleteThresholdPx -> {
+                                        onDeleteRequest()
+                                    }
+                                    offsetX.value >= editThresholdPx -> {
+                                        onEditRequest()
+                                    }
+                                    offsetX.value <= -importantThresholdPx -> {
+                                        onImportantToggle()
+                                    }
+                                }
+                                offsetX.animateTo(0f, animationSpec = tween(durationMillis = 180))
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch {
+                                offsetX.animateTo(0f, animationSpec = tween(durationMillis = 180))
+                            }
+                        }
+                    )
+                },
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = cardContainerColor)
         ) {
@@ -506,7 +580,7 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                     )
-                    val summary = remember(task.reminders, task.repeatRule, strings, hideDate) {
+                    val summary = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter) {
                         if (task.repeatRule?.isInfinite == true) {
                             val rule = task.repeatRule
                             val freqName = when (rule.frequency) {
@@ -517,11 +591,10 @@ fun TaskSwipeRow(
                             }
                             "∞ $freqName • %02d:%02d".format(rule.time.hour, rule.time.minute)
                         } else {
-                            val visibleReminders = if (hideDate) {
-                                val todayDate = LocalDate.now()
-                                task.reminders.filter { it.date == todayDate }.ifEmpty { task.reminders }
-                            } else {
-                                task.reminders
+                            val visibleReminders = when {
+                                displayDate != null -> task.reminders.filter { it.date == displayDate }.ifEmpty { task.reminders }
+                                onlyFutureAfter != null -> task.reminders.filter { it.date.isAfter(onlyFutureAfter) }.sortedBy { it.date }
+                                else -> task.reminders
                             }
                             visibleReminders.take(5).joinToString(" | ") {
                                 if (hideDate) {
@@ -650,7 +723,7 @@ fun MultiReminderDialog(
             )
         }
 
-  2 -> {
+        2 -> {
             DatePickerDialog(
                 onDismissRequest = onDismiss,
                 confirmButton = {
@@ -667,7 +740,7 @@ fun MultiReminderDialog(
                         enabled = datePickerState.selectedDateMillis != null
                     ) { Text(strings.nextButton) }
                 },
-               dismissButton = {
+                dismissButton = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = onDismiss) { Text(strings.cancelButton) }
                         TextButton(onClick = { step = 1 }) { Text(strings.backButton) }
@@ -907,7 +980,7 @@ fun MultiReminderDialog(
                         }
                     ) { Text(strings.saveButton) }
                 },
-               dismissButton = {
+                dismissButton = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = onDismiss) { Text(strings.cancelButton) }
                         TextButton(onClick = { step = 2 }) { Text(strings.backButton) }

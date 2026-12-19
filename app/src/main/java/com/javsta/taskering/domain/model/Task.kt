@@ -98,6 +98,7 @@ data class Task(
     val isCompleted: Boolean = false,
     val isImportant: Boolean = false,
     val completedDate: LocalDate? = null,
+    val completedDates: Set<LocalDate> = emptySet(),
     val repeatRule: RepeatRule? = null
 ) {
     val primaryDate: LocalDate

@@ -570,7 +570,7 @@ fun TaskSwipeRow(
     val cardContainerColor = if (task.isImportant) {
         MaterialTheme.colorScheme.surfaceContainerHighest
     } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
+        MaterialTheme.colorScheme.surfaceContainerHigh
     }
 
     val isCompletedForRow = if (task.repeatRule?.isInfinite == true && displayDate != null) {
@@ -745,7 +745,7 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (isCompletedForRow) TextDecoration.LineThrough else TextDecoration.None
                     )
-                    val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter) {
+                   val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter) {
                         if (task.repeatRule?.isInfinite == true) {
                             val rule = task.repeatRule
                             val targetDate = when {
@@ -761,7 +761,11 @@ fun TaskSwipeRow(
                                 withStyle(SpanStyle(color = importantRed, fontWeight = FontWeight.Bold)) {
                                     append("∞ ")
                                 }
-                                append("$targetDate • %02d:%02d".format(rule.time.hour, rule.time.minute))
+                                if (hideDate) {
+                                    append("%02d:%02d".format(rule.time.hour, rule.time.minute))
+                                } else {
+                                    append("$targetDate • %02d:%02d".format(rule.time.hour, rule.time.minute))
+                                }
                             }
                         } else {
                             val visibleReminders = when {
@@ -778,7 +782,7 @@ fun TaskSwipeRow(
                             } + if (visibleReminders.size > 5) " (+${visibleReminders.size - 5})" else ""
                             buildAnnotatedString { append(text) }
                         }
-                    }
+                    } 
                     Text(
                         text = summaryText,
                         style = MaterialTheme.typography.labelMedium,

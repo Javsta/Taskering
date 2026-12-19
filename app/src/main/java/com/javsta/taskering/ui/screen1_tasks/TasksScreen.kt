@@ -1,6 +1,10 @@
 package com.javsta.taskering.ui.screen1_tasks
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -26,11 +30,14 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -42,6 +49,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.javsta.taskering.alarm.AlarmScheduler
 import com.javsta.taskering.domain.TaskRepository
 import com.javsta.taskering.domain.model.ReminderSlot
@@ -65,12 +75,29 @@ fun TasksScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
     var showAddDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var editingInitialStep by remember { mutableIntStateOf(1) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var selectedDayExpanded by remember { mutableStateOf(true) }
     var futureExpanded by remember { mutableStateOf(true) }
+
+    // Limpia tareas completadas del día anterior cada vez que la app vuelve a primer plano
+    DisposableEffect(lifecycleOwner, soundUriString) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                TaskRepository.cleanupPreviousDayCompleted(context, soundUriString)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     LaunchedEffect(editTaskIdFromNotification, tasks.size) {
         if (editTaskIdFromNotification != null) {
@@ -128,8 +155,33 @@ fun TasksScreen(
             .replaceFirstChar { it.uppercase() }
     }
 
+    val handleDeleteWithUndo: (Task) -> Unit = { taskToDelete ->
+        TaskRepository.deleteTask(context, taskToDelete.id)
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val message = if (strings.isEnglish) {
+                "Task deleted"
+            } else {
+                "Tarea eliminada"
+            }
+            val actionLabel = if (strings.isEnglish) "Undo" else "Deshacer"
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                TaskRepository.addTask(context, taskToDelete)
+                if (!taskToDelete.isCompleted) {
+                    AlarmScheduler.scheduleTaskAlarms(context, taskToDelete, soundUriString, strings.isEnglish)
+                }
+            }
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButtonPosition = FabPosition.End,
         floatingActionButton = {
             FloatingActionButton(
@@ -199,35 +251,37 @@ fun TasksScreen(
                 }
                 if (selectedDayExpanded) {
                     items(selectedDayTasks, key = { "day_${it.id}" }) { task ->
-                        TaskSwipeRow(
-                            task = task,
-                            hideDate = selectedDate == today,
-                            displayDate = selectedDate,
-                            onlyFutureAfter = null,
-                            onCompleteToggle = {
-                                val updated = if (task.repeatRule?.isInfinite == true) {
-                                    TaskRepository.toggleTaskCompleteForDate(context, task.id, selectedDate)
-                                } else {
-                                    TaskRepository.toggleTaskComplete(context, task.id)
-                                }
-                                if (updated != null) {
-                                    AlarmScheduler.cancelTaskAlarms(context, task)
-                                    if (!updated.isCompleted) {
-                                        AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
+                        Box(modifier = Modifier.animateItem()) {
+                            TaskSwipeRow(
+                                task = task,
+                                hideDate = selectedDate == today,
+                                displayDate = selectedDate,
+                                onlyFutureAfter = null,
+                                onCompleteToggle = {
+                                    val updated = if (task.repeatRule?.isInfinite == true) {
+                                        TaskRepository.toggleTaskCompleteForDate(context, task.id, selectedDate)
+                                    } else {
+                                        TaskRepository.toggleTaskComplete(context, task.id)
                                     }
+                                    if (updated != null) {
+                                        AlarmScheduler.cancelTaskAlarms(context, task)
+                                        if (!updated.isCompleted) {
+                                            AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
+                                        }
+                                    }
+                                },
+                                onImportantToggle = {
+                                    TaskRepository.toggleTaskImportant(context, task.id)
+                                },
+                                onEditRequest = {
+                                    editingInitialStep = 2
+                                    editingTask = task
+                                },
+                                onDeleteRequest = {
+                                    handleDeleteWithUndo(task)
                                 }
-                            },
-                            onImportantToggle = {
-                                TaskRepository.toggleTaskImportant(context, task.id)
-                            },
-                            onEditRequest = {
-                                editingInitialStep = 2
-                                editingTask = task
-                            },
-                            onDeleteRequest = {
-                                TaskRepository.deleteTask(context, task.id)
-                            }
-                        )
+                            )
+                        }
                     }
                 }
 
@@ -241,36 +295,38 @@ fun TasksScreen(
                 }
                 if (futureExpanded) {
                     items(futureTasks, key = { "future_${it.id}" }) { task ->
-                        TaskSwipeRow(
-                            task = task,
-                            hideDate = false,
-                            displayDate = null,
-                            onlyFutureAfter = selectedDate,
-                            onCompleteToggle = {
-                                val updated = if (task.repeatRule?.isInfinite == true) {
-                                    val nextFutureDate = task.repeatRule.nextDateAfter(selectedDate)
-                                    TaskRepository.toggleTaskCompleteForDate(context, task.id, nextFutureDate)
-                                } else {
-                                    TaskRepository.toggleTaskComplete(context, task.id)
-                                }
-                                if (updated != null) {
-                                    AlarmScheduler.cancelTaskAlarms(context, task)
-                                    if (!updated.isCompleted) {
-                                        AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
+                        Box(modifier = Modifier.animateItem()) {
+                            TaskSwipeRow(
+                                task = task,
+                                hideDate = false,
+                                displayDate = null,
+                                onlyFutureAfter = selectedDate,
+                                onCompleteToggle = {
+                                    val updated = if (task.repeatRule?.isInfinite == true) {
+                                        val nextFutureDate = task.repeatRule.nextDateAfter(selectedDate)
+                                        TaskRepository.toggleTaskCompleteForDate(context, task.id, nextFutureDate)
+                                    } else {
+                                        TaskRepository.toggleTaskComplete(context, task.id)
                                     }
+                                    if (updated != null) {
+                                        AlarmScheduler.cancelTaskAlarms(context, task)
+                                        if (!updated.isCompleted) {
+                                            AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
+                                        }
+                                    }
+                                },
+                                onImportantToggle = {
+                                    TaskRepository.toggleTaskImportant(context, task.id)
+                                },
+                                onEditRequest = {
+                                    editingInitialStep = 2
+                                    editingTask = task
+                                },
+                                onDeleteRequest = {
+                                    handleDeleteWithUndo(task)
                                 }
-                            },
-                            onImportantToggle = {
-                                TaskRepository.toggleTaskImportant(context, task.id)
-                            },
-                            onEditRequest = {
-                                editingInitialStep = 2
-                                editingTask = task
-                            },
-                            onDeleteRequest = {
-                                TaskRepository.deleteTask(context, task.id)
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -300,7 +356,27 @@ fun TasksScreen(
             onDismiss = { editingTask = null },
             onConfirm = { title, slots, repeatRule ->
                 AlarmScheduler.cancelTaskAlarms(context, taskToEdit)
-                val updated = taskToEdit.copy(title = title, reminders = slots, repeatRule = repeatRule)
+
+                // Si se editó una tarea infinita ya completada hoy a una hora futura, se reactiva para hoy
+                val currentDay = LocalDate.now()
+                val nowTime = LocalTime.now()
+                val updatedCompletedDates = if (
+                    repeatRule?.isInfinite == true &&
+                    taskToEdit.completedDates.contains(currentDay) &&
+                    repeatRule.matchesDate(currentDay) &&
+                    repeatRule.time.isAfter(nowTime)
+                ) {
+                    taskToEdit.completedDates - currentDay
+                } else {
+                    taskToEdit.completedDates
+                }
+
+                val updated = taskToEdit.copy(
+                    title = title,
+                    reminders = slots,
+                    repeatRule = repeatRule,
+                    completedDates = updatedCompletedDates
+                )
                 TaskRepository.updateTask(context, updated)
                 if (!updated.isCompleted) {
                     AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
@@ -349,11 +425,15 @@ fun WeeklyStripHeader(
             val isToday = date == today
             val taskCountForDay = countsByDay[date] ?: 0
 
-            val containerColor = when {
-                isSelected -> MaterialTheme.colorScheme.primary
-                isToday -> MaterialTheme.colorScheme.primaryContainer
-                else -> MaterialTheme.colorScheme.surfaceContainerLow
-            }
+            val containerColor by animateColorAsState(
+                targetValue = when {
+                    isSelected -> MaterialTheme.colorScheme.primary
+                    isToday -> MaterialTheme.colorScheme.primaryContainer
+                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                animationSpec = tween(durationMillis = 180),
+                label = "dayContainerColor"
+            )
             val contentColor = when {
                 isSelected -> MaterialTheme.colorScheme.onPrimary
                 isToday -> MaterialTheme.colorScheme.onPrimaryContainer
@@ -422,6 +502,12 @@ fun WeeklyStripHeader(
 
 @Composable
 fun CategoryHeader(title: String, expanded: Boolean, onToggle: () -> Unit) {
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "arrowRotation"
+    )
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -448,10 +534,12 @@ fun CategoryHeader(title: String, expanded: Boolean, onToggle: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                imageVector = Icons.Default.ExpandMore,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer { rotationZ = arrowRotation }
             )
         }
     }
@@ -470,12 +558,14 @@ fun TaskSwipeRow(
 ) {
     val strings = LocalStrings.current
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
     val pageBgColor = MaterialTheme.colorScheme.background
     val importantRed = Color(0xFFE53935)
     val deleteRed = Color(0xFFD32F2F)
     val editBlue = Color(0xFF1976D2)
+    val completeGreen = Color(0xFF4CAF50)
 
     val cardContainerColor = if (task.isImportant) {
         MaterialTheme.colorScheme.surfaceContainerHighest
@@ -489,6 +579,31 @@ fun TaskSwipeRow(
         task.isCompleted
     }
 
+    // Animaciones de la palomita
+    val checkBgColor by animateColorAsState(
+        targetValue = if (isCompletedForRow) completeGreen else pageBgColor,
+        animationSpec = tween(durationMillis = 200),
+        label = "checkBgColor"
+    )
+    val checkBorderColor by animateColorAsState(
+        targetValue = if (isCompletedForRow) completeGreen else Color.Gray,
+        animationSpec = tween(durationMillis = 200),
+        label = "checkBorderColor"
+    )
+    val checkIconColor by animateColorAsState(
+        targetValue = if (isCompletedForRow) Color.White else pageBgColor,
+        animationSpec = tween(durationMillis = 180),
+        label = "checkIconColor"
+    )
+    val checkScale by animateFloatAsState(
+        targetValue = if (isCompletedForRow) 1.08f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "checkScale"
+    )
+
     val offsetX = remember { Animatable(0f) }
     val editThresholdPx = with(density) { 64.dp.toPx() }
     val deleteThresholdPx = with(density) { 165.dp.toPx() }
@@ -500,17 +615,26 @@ fun TaskSwipeRow(
     val isSwipingRight = currentOffset > 0f
     val isDeleteZone = currentOffset >= deleteThresholdPx
 
+    // Color animado del fondo al deslizar
+    val swipeBgColor by animateColorAsState(
+        targetValue = when {
+            isDeleteZone -> deleteRed
+            isSwipingRight -> editBlue
+            else -> importantRed
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "swipeBgColor"
+    )
+
+    // Feedback háptico al cruzar umbrales
+    var lastHapticZone by remember { mutableIntStateOf(0) } // 0: none, 1: edit, 2: delete, -1: important
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
     ) {
         if (currentOffset != 0f) {
-            val bgColor = when {
-                isDeleteZone -> deleteRed
-                isSwipingRight -> editBlue
-                else -> importantRed
-            }
             val icon = when {
                 isDeleteZone -> Icons.Default.Delete
                 isSwipingRight -> Icons.Default.Edit
@@ -519,7 +643,7 @@ fun TaskSwipeRow(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(bgColor)
+                    .background(swipeBgColor)
                     .padding(horizontal = 18.dp),
                 contentAlignment = if (isSwipingRight) Alignment.CenterStart else Alignment.CenterEnd
             ) {
@@ -542,6 +666,17 @@ fun TaskSwipeRow(
                             scope.launch {
                                 val next = (offsetX.value + dragAmount).coerceIn(-maxDragLeftPx, maxDragRightPx)
                                 offsetX.snapTo(next)
+
+                                val currentZone = when {
+                                    next >= deleteThresholdPx -> 2
+                                    next >= editThresholdPx -> 1
+                                    next <= -importantThresholdPx -> -1
+                                    else -> 0
+                                }
+                                if (currentZone != 0 && currentZone != lastHapticZone) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                                lastHapticZone = currentZone
                             }
                         },
                         onDragEnd = {
@@ -557,11 +692,13 @@ fun TaskSwipeRow(
                                         onImportantToggle()
                                     }
                                 }
+                                lastHapticZone = 0
                                 offsetX.animateTo(0f, animationSpec = tween(durationMillis = 180))
                             }
                         },
                         onDragCancel = {
                             scope.launch {
+                                lastHapticZone = 0
                                 offsetX.animateTo(0f, animationSpec = tween(durationMillis = 180))
                             }
                         }
@@ -579,16 +716,23 @@ fun TaskSwipeRow(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
+                        .graphicsLayer {
+                            scaleX = checkScale
+                            scaleY = checkScale
+                        }
                         .clip(CircleShape)
-                        .background(if (isCompletedForRow) Color(0xFF4CAF50) else pageBgColor)
-                        .border(1.5.dp, if (isCompletedForRow) Color(0xFF4CAF50) else Color.Gray, CircleShape)
-                        .clickable { onCompleteToggle() },
+                        .background(checkBgColor)
+                        .border(1.5.dp, checkBorderColor, CircleShape)
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCompleteToggle()
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = strings.completeDesc,
-                        tint = if (isCompletedForRow) Color.White else pageBgColor,
+                        tint = checkIconColor,
                         modifier = Modifier.size(18.dp)
                     )
                 }

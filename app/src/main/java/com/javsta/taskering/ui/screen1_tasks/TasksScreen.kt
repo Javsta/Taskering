@@ -1,5 +1,6 @@
 package com.javsta.taskering.ui.screen1_tasks
 
+import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -79,14 +81,21 @@ fun TasksScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
+    val uiPrefs = remember(context) {
+        context.getSharedPreferences("taskering_ui_prefs", Context.MODE_PRIVATE)
+    }
+    var selectedDayExpanded by remember {
+        mutableStateOf(uiPrefs.getBoolean("selected_day_expanded", true))
+    }
+    var futureExpanded by remember {
+        mutableStateOf(uiPrefs.getBoolean("future_expanded", true))
+    }
+
     var showAddDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var editingInitialStep by remember { mutableIntStateOf(1) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
-    var selectedDayExpanded by remember { mutableStateOf(true) }
-    var futureExpanded by remember { mutableStateOf(true) }
 
-    // Limpia tareas completadas del día anterior cada vez que la app vuelve a primer plano
     DisposableEffect(lifecycleOwner, soundUriString) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -159,11 +168,7 @@ fun TasksScreen(
         TaskRepository.deleteTask(context, taskToDelete.id)
         coroutineScope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
-            val message = if (strings.isEnglish) {
-                "Task deleted"
-            } else {
-                "Tarea eliminada"
-            }
+            val message = if (strings.isEnglish) "Task deleted" else "Tarea eliminada"
             val actionLabel = if (strings.isEnglish) "Undo" else "Deshacer"
             val result = snackbarHostState.showSnackbar(
                 message = message,
@@ -246,7 +251,11 @@ fun TasksScreen(
                     CategoryHeader(
                         title = selectedSectionTitle,
                         expanded = selectedDayExpanded,
-                        onToggle = { selectedDayExpanded = !selectedDayExpanded }
+                        onToggle = {
+                            val next = !selectedDayExpanded
+                            selectedDayExpanded = next
+                            uiPrefs.edit().putBoolean("selected_day_expanded", next).apply()
+                        }
                     )
                 }
                 if (selectedDayExpanded) {
@@ -290,7 +299,11 @@ fun TasksScreen(
                     CategoryHeader(
                         title = "${strings.futureLabel} (${futureTasks.size})",
                         expanded = futureExpanded,
-                        onToggle = { futureExpanded = !futureExpanded }
+                        onToggle = {
+                            val next = !futureExpanded
+                            futureExpanded = next
+                            uiPrefs.edit().putBoolean("future_expanded", next).apply()
+                        }
                     )
                 }
                 if (futureExpanded) {
@@ -357,7 +370,6 @@ fun TasksScreen(
             onConfirm = { title, slots, repeatRule ->
                 AlarmScheduler.cancelTaskAlarms(context, taskToEdit)
 
-                // Si se editó una tarea infinita ya completada hoy a una hora futura, se reactiva para hoy
                 val currentDay = LocalDate.now()
                 val nowTime = LocalTime.now()
                 val updatedCompletedDates = if (
@@ -439,10 +451,6 @@ fun WeeklyStripHeader(
                 isToday -> MaterialTheme.colorScheme.onPrimaryContainer
                 else -> MaterialTheme.colorScheme.onSurface
             }
-            val borderColor = when {
-                isSelected || isToday -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.outlineVariant
-            }
             val dotColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
 
             Column(
@@ -451,7 +459,6 @@ fun WeeklyStripHeader(
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
                     .background(containerColor)
-                    .border(width = 1.dp, color = borderColor, shape = RoundedCornerShape(10.dp))
                     .clickable { onDateSelected(date) }
                     .padding(vertical = 8.dp)
             ) {
@@ -579,7 +586,6 @@ fun TaskSwipeRow(
         task.isCompleted
     }
 
-    // Animaciones de la palomita
     val checkBgColor by animateColorAsState(
         targetValue = if (isCompletedForRow) completeGreen else pageBgColor,
         animationSpec = tween(durationMillis = 200),
@@ -615,7 +621,6 @@ fun TaskSwipeRow(
     val isSwipingRight = currentOffset > 0f
     val isDeleteZone = currentOffset >= deleteThresholdPx
 
-    // Color animado del fondo al deslizar
     val swipeBgColor by animateColorAsState(
         targetValue = when {
             isDeleteZone -> deleteRed
@@ -626,8 +631,7 @@ fun TaskSwipeRow(
         label = "swipeBgColor"
     )
 
-    // Feedback háptico al cruzar umbrales
-    var lastHapticZone by remember { mutableIntStateOf(0) } // 0: none, 1: edit, 2: delete, -1: important
+    var lastHapticZone by remember { mutableIntStateOf(0) }
 
     Box(
         modifier = Modifier
@@ -682,15 +686,9 @@ fun TaskSwipeRow(
                         onDragEnd = {
                             scope.launch {
                                 when {
-                                    offsetX.value >= deleteThresholdPx -> {
-                                        onDeleteRequest()
-                                    }
-                                    offsetX.value >= editThresholdPx -> {
-                                        onEditRequest()
-                                    }
-                                    offsetX.value <= -importantThresholdPx -> {
-                                        onImportantToggle()
-                                    }
+                                    offsetX.value >= deleteThresholdPx -> onDeleteRequest()
+                                    offsetX.value >= editThresholdPx -> onEditRequest()
+                                    offsetX.value <= -importantThresholdPx -> onImportantToggle()
                                 }
                                 lastHapticZone = 0
                                 offsetX.animateTo(0f, animationSpec = tween(durationMillis = 180))
@@ -745,7 +743,7 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (isCompletedForRow) TextDecoration.LineThrough else TextDecoration.None
                     )
-                   val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter) {
+                    val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter) {
                         if (task.repeatRule?.isInfinite == true) {
                             val rule = task.repeatRule
                             val targetDate = when {
@@ -782,7 +780,7 @@ fun TaskSwipeRow(
                             } + if (visibleReminders.size > 5) " (+${visibleReminders.size - 5})" else ""
                             buildAnnotatedString { append(text) }
                         }
-                    } 
+                    }
                     Text(
                         text = summaryText,
                         style = MaterialTheme.typography.labelMedium,
@@ -1278,6 +1276,7 @@ fun MultiReminderDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -1291,7 +1290,8 @@ fun MultiReminderDialog(
                             text = message,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }

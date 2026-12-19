@@ -830,24 +830,28 @@ fun MultiReminderDialog(
                         ) {
                             Button(
                                 onClick = {
-                                    val millis = datePickerState.selectedDateMillis ?: return@Button
-                                    val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                                    val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
-                                    val todayDate = LocalDate.now()
-                                    val nowTime = LocalTime.now()
-
-                                    if (d.isBefore(todayDate)) {
-                                        validationErrorMessage = strings.pastDateError
-                                    } else if (d == todayDate && t.isBefore(LocalTime.of(nowTime.hour, nowTime.minute))) {
-                                        validationErrorMessage = strings.pastTimeError
+                                    if (!hasConfiguredTime && reminderList.isEmpty() && repeatRule == null) {
+                                        validationErrorMessage = strings.configureTimeFirstError
                                     } else {
-                                        hasConfiguredTime = true
-                                        editingSlotId?.let { idToReplace ->
-                                            reminderList.removeAll { it.id == idToReplace }
-                                            editingSlotId = null
-                                        }
-                                        if (reminderList.none { it.date == d && it.time == t }) {
-                                            reminderList.add(ReminderSlot(date = d, time = t))
+                                        val millis = datePickerState.selectedDateMillis ?: return@Button
+                                        val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                        val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                                        val todayDate = LocalDate.now()
+                                        val nowTime = LocalTime.now()
+
+                                        if (d.isBefore(todayDate)) {
+                                            validationErrorMessage = strings.pastDateError
+                                        } else if (d == todayDate && t.isBefore(LocalTime.of(nowTime.hour, nowTime.minute))) {
+                                            validationErrorMessage = strings.pastTimeError
+                                        } else {
+                                            hasConfiguredTime = true
+                                            editingSlotId?.let { idToReplace ->
+                                                reminderList.removeAll { it.id == idToReplace }
+                                                editingSlotId = null
+                                            }
+                                            if (reminderList.none { it.date == d && it.time == t }) {
+                                                reminderList.add(ReminderSlot(date = d, time = t))
+                                            }
                                         }
                                     }
                                 },

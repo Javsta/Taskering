@@ -49,6 +49,16 @@ object TaskRepository {
         }
     }
 
+    fun deleteTask(context: Context, taskId: Long) {
+        init(context)
+        val idx = tasks.indexOfFirst { it.id == taskId }
+        if (idx != -1) {
+            val task = tasks.removeAt(idx)
+            AlarmScheduler.cancelTaskAlarms(context.applicationContext, task)
+            saveToDiskAsync(context.applicationContext)
+        }
+    }
+
     fun toggleTaskComplete(context: Context, taskId: Long): Task? {
         init(context)
         val idx = tasks.indexOfFirst { it.id == taskId }

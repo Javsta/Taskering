@@ -58,6 +58,7 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("TASK_ID", taskId)
             putExtra("ALARM_ID", alarmId)
             putExtra("SOUND_URI", soundUri)
+            putExtra("IS_ENGLISH", isEnglish)
         }
         val completePendingIntent = PendingIntent.getBroadcast(
             context,

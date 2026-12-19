@@ -804,12 +804,24 @@ fun MultiReminderDialog(
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        FilledTonalButton(
+                       FilledTonalButton(
                             onClick = {
                                 if (!hasConfiguredTime && reminderList.isEmpty() && repeatRule == null) {
                                     validationErrorMessage = strings.configureTimeFirstError
                                 } else {
-                                    showRepeatDialog = true
+                                    val millis = datePickerState.selectedDateMillis ?: return@FilledTonalButton
+                                    val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                    val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                                    val todayDate = LocalDate.now()
+                                    val nowTime = LocalTime.now()
+
+                                    if (d.isBefore(todayDate)) {
+                                        validationErrorMessage = strings.pastDateError
+                                    } else if (d == todayDate && t.isBefore(LocalTime.of(nowTime.hour, nowTime.minute))) {
+                                        validationErrorMessage = strings.pastTimeError
+                                    } else {
+                                        showRepeatDialog = true
+                                    }
                                 }
                             },
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
@@ -817,6 +829,10 @@ fun MultiReminderDialog(
                                 .fillMaxWidth()
                                 .height(48.dp)
                         ) {
+                            Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.repeatReminderButton, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                       }  {
                             Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(strings.repeatReminderButton, fontSize = 14.sp, fontWeight = FontWeight.Medium)

@@ -832,14 +832,9 @@ fun MultiReminderDialog(
                             Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(strings.repeatReminderButton, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                       }  {
-                            Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.repeatReminderButton, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
-
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)

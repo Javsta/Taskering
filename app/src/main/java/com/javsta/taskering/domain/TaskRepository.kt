@@ -370,4 +370,3 @@ object TaskRepository {
         }
     }
 }
-```[cite: 11]

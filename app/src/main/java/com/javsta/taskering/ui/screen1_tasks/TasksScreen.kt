@@ -583,13 +583,16 @@ fun TaskSwipeRow(
                     val summary = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter) {
                         if (task.repeatRule?.isInfinite == true) {
                             val rule = task.repeatRule
-                            val freqName = when (rule.frequency) {
-                                RepeatFrequency.DAILY -> strings.repeatDaily
-                                RepeatFrequency.WEEKLY -> strings.repeatWeekly
-                                RepeatFrequency.MONTHLY -> strings.repeatMonthly
-                                RepeatFrequency.YEARLY -> strings.repeatYearly
+                            val targetDate = when {
+                                displayDate != null -> displayDate
+                                onlyFutureAfter != null -> rule.nextDateAfter(onlyFutureAfter)
+                                else -> if (!rule.baseDate.isBefore(LocalDate.now())) {
+                                    rule.baseDate
+                                } else {
+                                    rule.nextDateAfter(LocalDate.now().minusDays(1))
+                                }
                             }
-                            "∞ $freqName • %02d:%02d".format(rule.time.hour, rule.time.minute)
+                            "∞ $targetDate • %02d:%02d".format(rule.time.hour, rule.time.minute)
                         } else {
                             val visibleReminders = when {
                                 displayDate != null -> task.reminders.filter { it.date == displayDate }.ifEmpty { task.reminders }
@@ -786,7 +789,13 @@ fun MultiReminderDialog(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         FilledTonalButton(
-                            onClick = { showRepeatDialog = true },
+                            onClick = {
+                                if (reminderList.isEmpty() && repeatRule == null) {
+                                    validationErrorMessage = strings.configureTimeFirstError
+                                } else {
+                                    showRepeatDialog = true
+                                }
+                            },
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -844,14 +853,12 @@ fun MultiReminderDialog(
 
                             OutlinedButton(
                                 onClick = {
-                                    val millis = datePickerState.selectedDateMillis
-                                    if (millis != null && reminderList.isEmpty()) {
-                                        val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                                        val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
-                                        reminderList.add(ReminderSlot(date = d, time = t))
+                                    if (reminderList.isEmpty() && repeatRule == null) {
+                                        validationErrorMessage = strings.configureTimeFirstError
+                                    } else {
+                                        editingSlotId = null
+                                        step = 2
                                     }
-                                    editingSlotId = null
-                                    step = 2
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                 modifier = Modifier
@@ -873,11 +880,10 @@ fun MultiReminderDialog(
 
                         if (repeatRule?.isInfinite == true) {
                             val rule = repeatRule!!
-                            val freqName = when (rule.frequency) {
-                                RepeatFrequency.DAILY -> strings.repeatDaily
-                                RepeatFrequency.WEEKLY -> strings.repeatWeekly
-                                RepeatFrequency.MONTHLY -> strings.repeatMonthly
-                                RepeatFrequency.YEARLY -> strings.repeatYearly
+                            val nextDate = if (!rule.baseDate.isBefore(LocalDate.now())) {
+                                rule.baseDate
+                            } else {
+                                rule.nextDateAfter(LocalDate.now().minusDays(1))
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             HorizontalDivider()
@@ -889,14 +895,17 @@ fun MultiReminderDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "∞ $freqName (${strings.repeatInfiniteBadge}) • %02d:%02d".format(rule.time.hour, rule.time.minute),
+                                    text = "∞ $nextDate • %02d:%02d".format(rule.time.hour, rule.time.minute),
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 IconButton(
-                                    onClick = { repeatRule = null },
+                                    onClick = {
+                                        repeatRule = null
+                                        reminderList.clear()
+                                    },
                                     modifier = Modifier.size(28.dp)
                                 ) {
                                     Icon(Icons.Default.Close, contentDescription = strings.removeDesc, modifier = Modifier.size(18.dp))

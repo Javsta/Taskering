@@ -175,9 +175,9 @@ val SpanishStrings = AppStrings(
     editAction = "Editar",
     snoozeAction = "Posponer",
     closeAction = "Cerrar",
-    pastDateError = "No pueden configurarse fechas anteriores",
-    pastTimeError = "No pueden colocarse horas pasadas",
-    configureTimeFirstError = "Configure primero una hora"
+    pastDateError = "No pueden configurarse fechas pasadas",
+    pastTimeError = "No pueden configurarse horas pasadas",
+    configureTimeFirstError = "Configure una hora"
 )
 
 val EnglishStrings = AppStrings(

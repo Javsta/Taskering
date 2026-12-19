@@ -451,6 +451,10 @@ fun WeeklyStripHeader(
                 isToday -> MaterialTheme.colorScheme.onPrimaryContainer
                 else -> MaterialTheme.colorScheme.onSurface
             }
+            val borderColor = when {
+                isSelected || isToday -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.outlineVariant
+            }
             val dotColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
 
             Column(
@@ -459,6 +463,7 @@ fun WeeklyStripHeader(
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
                     .background(containerColor)
+                    .border(width = 1.dp, color = borderColor, shape = RoundedCornerShape(10.dp))
                     .clickable { onDateSelected(date) }
                     .padding(vertical = 8.dp)
             ) {

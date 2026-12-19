@@ -205,11 +205,14 @@ fun TasksScreen(
                             displayDate = selectedDate,
                             onlyFutureAfter = null,
                             onCompleteToggle = {
-                                val updated = TaskRepository.toggleTaskComplete(context, task.id)
+                                val updated = if (task.repeatRule?.isInfinite == true) {
+                                    TaskRepository.toggleTaskCompleteForDate(context, task.id, selectedDate)
+                                } else {
+                                    TaskRepository.toggleTaskComplete(context, task.id)
+                                }
                                 if (updated != null) {
-                                    if (updated.isCompleted) {
-                                        AlarmScheduler.cancelTaskAlarms(context, updated)
-                                    } else {
+                                    AlarmScheduler.cancelTaskAlarms(context, task)
+                                    if (!updated.isCompleted) {
                                         AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
                                     }
                                 }
@@ -244,11 +247,15 @@ fun TasksScreen(
                             displayDate = null,
                             onlyFutureAfter = selectedDate,
                             onCompleteToggle = {
-                                val updated = TaskRepository.toggleTaskComplete(context, task.id)
+                                val updated = if (task.repeatRule?.isInfinite == true) {
+                                    val nextFutureDate = task.repeatRule.nextDateAfter(selectedDate)
+                                    TaskRepository.toggleTaskCompleteForDate(context, task.id, nextFutureDate)
+                                } else {
+                                    TaskRepository.toggleTaskComplete(context, task.id)
+                                }
                                 if (updated != null) {
-                                    if (updated.isCompleted) {
-                                        AlarmScheduler.cancelTaskAlarms(context, updated)
-                                    } else {
+                                    AlarmScheduler.cancelTaskAlarms(context, task)
+                                    if (!updated.isCompleted) {
                                         AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
                                     }
                                 }

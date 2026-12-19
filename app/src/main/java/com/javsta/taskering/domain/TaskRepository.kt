@@ -74,6 +74,39 @@ object TaskRepository {
         return updated
     }
 
+    fun completeTaskForDate(
+        context: Context,
+        taskId: Long,
+        date: LocalDate = LocalDate.now()
+    ): Task? {
+        init(context)
+        val idx = tasks.indexOfFirst { it.id == taskId }
+        if (idx == -1) return null
+
+        val task = tasks[idx]
+        val rule = task.repeatRule
+
+        val updated = if (rule?.isInfinite == true) {
+            val nextDate = rule.nextDateAfter(date)
+            val newRule = rule.copy(baseDate = nextDate)
+            task.copy(
+                isCompleted = false,
+                repeatRule = newRule,
+                reminders = listOf(ReminderSlot(date = nextDate, time = rule.time)),
+                completedDates = task.completedDates + date
+            )
+        } else {
+            task.copy(
+                isCompleted = true,
+                completedDate = date
+            )
+        }
+
+        tasks[idx] = updated
+        saveToDiskAsync(context.applicationContext)
+        return updated
+    }
+
     fun toggleTaskImportant(context: Context, taskId: Long) {
         init(context)
         val idx = tasks.indexOfFirst { it.id == taskId }
@@ -240,6 +273,11 @@ object TaskRepository {
                     put("isCompleted", task.isCompleted)
                     put("isImportant", task.isImportant)
                     put("completedDate", task.completedDate?.toString() ?: "")
+                    val completedDatesArr = JSONArray()
+                    for (d in task.completedDates) {
+                        completedDatesArr.put(d.toString())
+                    }
+                    put("completedDates", completedDatesArr)
                     val remindersArr = JSONArray()
                     for (slot in task.reminders) {
                         remindersArr.put(
@@ -295,6 +333,13 @@ object TaskRepository {
                     )
                 }
                 val completedDateStr = obj.optString("completedDate", "")
+                val completedDatesSet = mutableSetOf<LocalDate>()
+                val completedDatesArr = obj.optJSONArray("completedDates")
+                if (completedDatesArr != null) {
+                    for (k in 0 until completedDatesArr.length()) {
+                        completedDatesSet.add(LocalDate.parse(completedDatesArr.getString(k)))
+                    }
+                }
                 val ruleObj = obj.optJSONObject("repeatRule")
                 val repeatRule = if (ruleObj != null) {
                     RepeatRule(
@@ -314,6 +359,7 @@ object TaskRepository {
                         isCompleted = obj.optBoolean("isCompleted", false),
                         isImportant = obj.optBoolean("isImportant", false),
                         completedDate = if (completedDateStr.isNotEmpty()) LocalDate.parse(completedDateStr) else null,
+                        completedDates = completedDatesSet,
                         repeatRule = repeatRule
                     )
                 )
@@ -324,3 +370,4 @@ object TaskRepository {
         }
     }
 }
+```[cite: 11]

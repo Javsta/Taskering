@@ -268,11 +268,7 @@ fun TasksScreen(
                                 displayDate = selectedDate,
                                 onlyFutureAfter = null,
                                 onCompleteToggle = {
-                                    val updated = if (task.repeatRule?.isInfinite == true) {
-                                        TaskRepository.toggleTaskCompleteForDate(context, task.id, selectedDate)
-                                    } else {
-                                        TaskRepository.toggleTaskComplete(context, task.id)
-                                    }
+                                    val updated = TaskRepository.toggleTaskCompleteForDate(context, task.id, selectedDate)
                                     if (updated != null) {
                                         AlarmScheduler.cancelTaskAlarms(context, task)
                                         if (!updated.isCompleted) {
@@ -316,8 +312,14 @@ fun TasksScreen(
                                 displayDate = null,
                                 onlyFutureAfter = selectedDate,
                                 onCompleteToggle = {
-                                    val updated = if (task.repeatRule?.isInfinite == true) {
-                                        val nextFutureDate = task.repeatRule.nextDateAfter(selectedDate)
+                                    val nextFutureDate = if (task.repeatRule?.isInfinite == true) {
+                                        task.repeatRule.nextDateAfter(selectedDate)
+                                    } else {
+                                        task.reminders
+                                            .filter { it.date.isAfter(selectedDate) }
+                                            .minOfOrNull { it.date }
+                                    }
+                                    val updated = if (nextFutureDate != null) {
                                         TaskRepository.toggleTaskCompleteForDate(context, task.id, nextFutureDate)
                                     } else {
                                         TaskRepository.toggleTaskComplete(context, task.id)
@@ -590,10 +592,19 @@ fun TaskSwipeRow(
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
 
-    val isCompletedForRow = if (task.repeatRule?.isInfinite == true && displayDate != null) {
-        task.completedDates.contains(displayDate)
-    } else {
-        task.isCompleted
+    val isCompletedForRow = when {
+        task.repeatRule?.isInfinite == true && displayDate != null -> {
+            task.completedDates.contains(displayDate)
+        }
+        displayDate != null -> {
+            val daySlots = task.reminders.filter { it.date == displayDate }
+            daySlots.isNotEmpty() && daySlots.all { it.isDone }
+        }
+        onlyFutureAfter != null -> {
+            val futureSlots = task.reminders.filter { it.date.isAfter(onlyFutureAfter) }
+            futureSlots.isNotEmpty() && futureSlots.all { it.isDone }
+        }
+        else -> task.isCompleted
     }
 
     val checkBgColor by animateColorAsState(
@@ -621,33 +632,34 @@ fun TaskSwipeRow(
     )
 
     val offsetX = remember { Animatable(0f) }
-    val editThresholdPx = with(density) { 64.dp.toPx() }
-    val deleteThresholdPx = with(density) { 165.dp.toPx() }
-    val importantThresholdPx = with(density) { 72.dp.toPx() }
-    val maxDragRightPx = with(density) { 230.dp.toPx() }
-    val maxDragLeftPx = with(density) { 120.dp.toPx() }
-
-    val currentOffset = offsetX.value
-    val isSwipingRight = currentOffset > 0f
-    val isDeleteZone = currentOffset >= deleteThresholdPx
-
-    val swipeBgColor by animateColorAsState(
-        targetValue = when {
-            isDeleteZone -> deleteRed
-            isSwipingRight -> editBlue
-            else -> importantRed
-        },
-        animationSpec = tween(durationMillis = 160),
-        label = "swipeBgColor"
-    )
-
     var lastHapticZone by remember { mutableIntStateOf(0) }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
     ) {
+        val rowWidthPx = constraints.maxWidth.toFloat()
+        val editThresholdPx = with(density) { 64.dp.toPx() }
+        val deleteThresholdPx = rowWidthPx * 0.80f
+        val importantThresholdPx = with(density) { 72.dp.toPx() }
+        val maxDragRightPx = rowWidthPx * 0.95f
+        val maxDragLeftPx = with(density) { 120.dp.toPx() }
+
+        val currentOffset = offsetX.value
+        val isSwipingRight = currentOffset > 0f
+        val isDeleteZone = currentOffset >= deleteThresholdPx
+
+        val swipeBgColor by animateColorAsState(
+            targetValue = when {
+                isDeleteZone -> deleteRed
+                isSwipingRight -> editBlue
+                else -> importantRed
+            },
+            animationSpec = tween(durationMillis = 160),
+            label = "swipeBgColor"
+        )
+
         if (currentOffset != 0f) {
             val icon = when {
                 isDeleteZone -> Icons.Default.Delete
@@ -674,7 +686,7 @@ fun TaskSwipeRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
-                .pointerInput(task.id) {
+                .pointerInput(task.id, rowWidthPx) {
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { _, dragAmount ->
                             scope.launch {
@@ -1269,7 +1281,7 @@ fun MultiReminderDialog(
         )
     }
 
-   validationErrorMessage?.let { message ->
+    validationErrorMessage?.let { message ->
         AlertDialog(
             onDismissRequest = { validationErrorMessage = null },
             text = {
@@ -1319,7 +1331,7 @@ fun MultiReminderDialog(
                 }
             }
         )
-    } 
+    }
 }
 
 @Composable

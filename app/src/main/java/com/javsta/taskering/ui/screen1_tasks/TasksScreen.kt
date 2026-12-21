@@ -1220,20 +1220,11 @@ fun MultiReminderDialog(
                                         modifier = Modifier.size(28.dp)
                                     ) {
                                         Icon(Icons.Default.Close, contentDescription = strings.removeDesc, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                            }
+                   if (repeatRule?.isInfinite == true) {
+                            val rule = repeatRule!!
+                            ...
                             HorizontalDivider()
-                            if (reminderList.size > 4) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = strings.andMoreReminders(reminderList.size - 4),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.align(Alignment.Start)
-                                )
-                            }
-                        }
+                        } else if (reminderList.isNotEmpty()) { 
                     }
                 },
                 confirmButton = {
@@ -1273,8 +1264,9 @@ fun MultiReminderDialog(
                 val time = LocalTime.of(timePickerState.hour, timePickerState.minute)
 
                 if (isInfinite) {
-                    reminderList.clear()
-                    reminderList.add(ReminderSlot(date = baseDate, time = time))
+                    if (reminderList.none { it.date == baseDate && it.time == time }) {
+                        reminderList.add(ReminderSlot(date = baseDate, time = time))
+                    }
                     repeatRule = RepeatRule(
                         frequency = frequency,
                         baseDate = baseDate,

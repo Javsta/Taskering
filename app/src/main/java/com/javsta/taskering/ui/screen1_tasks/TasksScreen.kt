@@ -122,7 +122,7 @@ fun TasksScreen(
 
     val today = remember { LocalDate.now() }
 
-    val selectedDayTasks by remember {
+    val selectedDayTasks by remember(selectedDate) {
         derivedStateOf {
             tasks.filter { task ->
                 task.reminders.any { it.date == selectedDate } ||
@@ -134,7 +134,7 @@ fun TasksScreen(
         }
     }
 
-    val futureTasks by remember {
+    val futureTasks by remember(selectedDate) {
         derivedStateOf {
             tasks.filter { task ->
                 task.reminders.any { it.date.isAfter(selectedDate) } ||
@@ -1137,64 +1137,62 @@ fun MultiReminderDialog(
                             }
                         }
 
-                        if (repeatRule?.isInfinite == true) {
-                            val rule = repeatRule!!
-                            val nextDate = if (!rule.baseDate.isBefore(LocalDate.now())) {
-                                rule.baseDate
-                            } else {
-                                rule.nextDateAfter(LocalDate.now().minusDays(1))
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            HorizontalDivider()
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = buildAnnotatedString {
-                                        withStyle(SpanStyle(color = Color(0xFFE53935), fontWeight = FontWeight.Bold)) {
-                                            append("∞ ")
-                                        }
-                                        append("$nextDate • %02d:%02d".format(rule.time.hour, rule.time.minute))
-                                    },
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(
-                                    onClick = {
-                                        repeatRule = null
-                                        reminderList.removeAll { it.date == rule.baseDate && it.time == rule.time }
-                                    },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(Icons.Default.Close, contentDescription = strings.removeDesc, modifier = Modifier.size(18.dp))
-                                }
-                            }
-                            HorizontalDivider()
-                        }
-
-                        val extraSlots = if (repeatRule?.isInfinite == true) {
-                            val rule = repeatRule!!
-                            reminderList.filterNot { it.date == rule.baseDate && it.time == rule.time }
+                        val infiniteRule = repeatRule?.takeIf { it.isInfinite }
+                        val extraSlots = if (infiniteRule != null) {
+                            reminderList.filterNot { it.date == infiniteRule.baseDate && it.time == infiniteRule.time }
                         } else {
                             reminderList
                         }
+                        val totalConfirmedCount = extraSlots.size + if (infiniteRule != null) 1 else 0
 
-                        if (extraSlots.isNotEmpty()) {
+                        if (totalConfirmedCount > 0) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = strings.confirmedReminders(extraSlots.size),
+                                text = strings.confirmedReminders(totalConfirmedCount),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.align(Alignment.Start)
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             HorizontalDivider()
+
+                            if (infiniteRule != null) {
+                                val nextDate = if (!infiniteRule.baseDate.isBefore(LocalDate.now())) {
+                                    infiniteRule.baseDate
+                                } else {
+                                    infiniteRule.nextDateAfter(LocalDate.now().minusDays(1))
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = buildAnnotatedString {
+                                            withStyle(SpanStyle(color = Color(0xFFE53935), fontWeight = FontWeight.Bold)) {
+                                                append("∞ ")
+                                            }
+                                            append("$nextDate • %02d:%02d".format(infiniteRule.time.hour, infiniteRule.time.minute))
+                                        },
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            repeatRule = null
+                                            reminderList.removeAll { it.date == infiniteRule.baseDate && it.time == infiniteRule.time }
+                                        },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(Icons.Default.Close, contentDescription = strings.removeDesc, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+
                             extraSlots.take(4).forEach { slot ->
                                 Row(
                                     modifier = Modifier

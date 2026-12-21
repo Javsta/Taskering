@@ -794,20 +794,36 @@ fun TaskSwipeRow(
                                 else -> task.reminders
                             }
                             val sortedReminders = baseReminders
-                                .filter { !it.isDone }
-                                .ifEmpty { baseReminders }
                                 .sortedWith(compareBy({ it.date }, { it.time }))
 
-                            val text = sortedReminders.take(5).joinToString(" | ") {
-                                if (hideDate) {
-                                    "%02d:%02d".format(it.time.hour, it.time.minute)
-                                } else {
-                                    "${it.date} %02d:%02d".format(it.time.hour, it.time.minute)
+                            buildAnnotatedString {
+                                val shown = sortedReminders.take(5)
+                                shown.forEachIndexed { index, slot ->
+                                    if (index > 0) append(" | ")
+                                    val label = if (hideDate) {
+                                        "%02d:%02d".format(slot.time.hour, slot.time.minute)
+                                    } else {
+                                        "${slot.date} %02d:%02d".format(slot.time.hour, slot.time.minute)
+                                    }
+                                    if (slot.isDone) {
+                                        withStyle(
+                                            SpanStyle(
+                                                textDecoration = TextDecoration.LineThrough,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                            )
+                                        ) {
+                                            append(label)
+                                        }
+                                    } else {
+                                        append(label)
+                                    }
                                 }
-                            } + if (sortedReminders.size > 5) " (+${sortedReminders.size - 5})" else ""
-                            buildAnnotatedString { append(text) }
+                                if (sortedReminders.size > 5) {
+                                    append(" (+${sortedReminders.size - 5})")
+                                }
+                            }
                         }
-                    } 
+                    }
                     Text(
                         text = summaryText,
                         style = MaterialTheme.typography.labelMedium,
@@ -1032,6 +1048,49 @@ fun MultiReminderDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (!hasConfiguredTime && reminderList.isEmpty() && repeatRule == null) {
+                                        validationErrorMessage = strings.configureTimeFirstError
+                                    } else {
+                                        if (reminderList.isEmpty() && repeatRule == null) {
+                                            val millis = datePickerState.selectedDateMillis ?: return@OutlinedButton
+                                            val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                            val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                                            val todayDate = LocalDate.now()
+                                            val nowTime = LocalTime.now()
+
+                                            if (d.isBefore(todayDate)) {
+                                                validationErrorMessage = strings.pastDateError
+                                                return@OutlinedButton
+                                            } else if (d == todayDate && t.isBefore(LocalTime.of(nowTime.hour, nowTime.minute))) {
+                                                validationErrorMessage = strings.pastTimeError
+                                                return@OutlinedButton
+                                            } else {
+                                                reminderList.add(ReminderSlot(date = d, time = t))
+                                            }
+                                        }
+                                        editingSlotId = null
+                                        step = 2
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = strings.addAnotherButton,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
                             Button(
                                 onClick = {
                                     if (!hasConfiguredTime && reminderList.isEmpty() && repeatRule == null) {
@@ -1068,49 +1127,6 @@ fun MultiReminderDialog(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = strings.addReminderButton,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    if (!hasConfiguredTime && reminderList.isEmpty() && repeatRule == null) {
-                                        validationErrorMessage = strings.configureTimeFirstError
-                                    } else {
-                                        if (reminderList.isEmpty() && repeatRule == null) {
-                                            val millis = datePickerState.selectedDateMillis ?: return@OutlinedButton
-                                            val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                                            val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
-                                            val todayDate = LocalDate.now()
-                                            val nowTime = LocalTime.now()
-
-                                            if (d.isBefore(todayDate)) {
-                                                validationErrorMessage = strings.pastDateError
-                                                return@OutlinedButton
-                                            } else if (d == todayDate && t.isBefore(LocalTime.of(nowTime.hour, nowTime.minute))) {
-                                                validationErrorMessage = strings.pastTimeError
-                                                return@OutlinedButton
-                                            } else {
-                                                reminderList.add(ReminderSlot(date = d, time = t))
-                                            }
-                                        }
-                                        editingSlotId = null
-                                        step = 2
-                                    }
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                            ) {
-                                Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = strings.addAnotherButton,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,

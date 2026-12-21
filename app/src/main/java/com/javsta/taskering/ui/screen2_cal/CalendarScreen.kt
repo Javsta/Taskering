@@ -101,8 +101,21 @@ fun CalendarScreen(
         }
     }
 
-    val events = remember(selectedDate, monthData) {
-        monthData.eventsByDay[selectedDate.dayOfMonth].orEmpty()
+    val selectedMonth = remember(selectedDate) { YearMonth.from(selectedDate) }
+    var events by remember { mutableStateOf<List<DeviceEvent>>(emptyList()) }
+
+    LaunchedEffect(selectedDate, selectedMonth, currentMonth, monthData, hasPermission, calendarIdsKey) {
+        events = if (!hasPermission || calendarIdsKey.isEmpty()) {
+            emptyList()
+        } else if (selectedMonth == currentMonth) {
+            monthData.eventsByDay[selectedDate.dayOfMonth].orEmpty()
+        } else {
+            withContext(Dispatchers.IO) {
+                fetchMonthCalendarData(context, selectedMonth, calendarIdsKey)
+                    .eventsByDay[selectedDate.dayOfMonth]
+                    .orEmpty()
+            }
+        }
     }
 
     val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }

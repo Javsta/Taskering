@@ -765,7 +765,7 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (isCompletedForRow) TextDecoration.LineThrough else TextDecoration.None
                     )
-                    val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter) {
+                   val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter) {
                         if (task.repeatRule?.isInfinite == true) {
                             val rule = task.repeatRule
                             val targetDate = when {
@@ -788,21 +788,26 @@ fun TaskSwipeRow(
                                 }
                             }
                         } else {
-                            val visibleReminders = when {
-                                displayDate != null -> task.reminders.filter { it.date == displayDate }.ifEmpty { task.reminders }
-                                onlyFutureAfter != null -> task.reminders.filter { it.date.isAfter(onlyFutureAfter) }.sortedBy { it.date }
+                            val baseReminders = when {
+                                displayDate != null -> task.reminders.filter { it.date == displayDate }
+                                onlyFutureAfter != null -> task.reminders.filter { it.date.isAfter(onlyFutureAfter) }
                                 else -> task.reminders
                             }
-                            val text = visibleReminders.take(5).joinToString(" | ") {
+                            val sortedReminders = baseReminders
+                                .filter { !it.isDone }
+                                .ifEmpty { baseReminders }
+                                .sortedWith(compareBy({ it.date }, { it.time }))
+
+                            val text = sortedReminders.take(5).joinToString(" | ") {
                                 if (hideDate) {
                                     "%02d:%02d".format(it.time.hour, it.time.minute)
                                 } else {
                                     "${it.date} %02d:%02d".format(it.time.hour, it.time.minute)
                                 }
-                            } + if (visibleReminders.size > 5) " (+${visibleReminders.size - 5})" else ""
+                            } + if (sortedReminders.size > 5) " (+${sortedReminders.size - 5})" else ""
                             buildAnnotatedString { append(text) }
                         }
-                    }
+                    } 
                     Text(
                         text = summaryText,
                         style = MaterialTheme.typography.labelMedium,

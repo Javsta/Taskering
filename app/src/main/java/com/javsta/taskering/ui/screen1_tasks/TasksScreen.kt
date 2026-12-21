@@ -765,7 +765,8 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (isCompletedForRow) TextDecoration.LineThrough else TextDecoration.None
                     )
-                   val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter) {
+                   val doneSlotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                   val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter, doneSlotColor) {
                         if (task.repeatRule?.isInfinite == true) {
                             val rule = task.repeatRule
                             val targetDate = when {
@@ -809,7 +810,7 @@ fun TaskSwipeRow(
                                         withStyle(
                                             SpanStyle(
                                                 textDecoration = TextDecoration.LineThrough,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                                color = doneSlotColor
                                             )
                                         ) {
                                             append(label)

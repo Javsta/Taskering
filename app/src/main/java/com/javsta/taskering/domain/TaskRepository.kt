@@ -211,23 +211,31 @@ object TaskRepository {
 
         val rule = task.repeatRule
         val isInfinite = rule?.isInfinite == true
+        val isTargetTheInfiniteSlot = isInfinite &&
+            rule != null &&
+            targetSlot.time == rule.time &&
+            rule.matchesDate(targetSlot.date)
 
         val updatedReminders = task.reminders.map { slot ->
             if (slot.id == reminderId) slot.copy(isDone = true) else slot
         }.toMutableList()
 
-        if (isInfinite && rule != null) {
-            val nextDate = rule.nextDateAfter(targetSlot.date)
+        val updatedCompletedDates = if (isTargetTheInfiniteSlot) {
+            val nextDate = rule!!.nextDateAfter(targetSlot.date)
             if (updatedReminders.none { it.date == nextDate && it.time == rule.time }) {
                 updatedReminders.add(ReminderSlot(date = nextDate, time = rule.time))
             }
+            task.completedDates + targetSlot.date
+        } else {
+            task.completedDates
         }
 
         val allDone = !isInfinite && updatedReminders.isNotEmpty() && updatedReminders.all { it.isDone }
         val updatedTask = task.copy(
             reminders = updatedReminders,
             isCompleted = allDone,
-            completedDate = if (allDone) LocalDate.now() else task.completedDate
+            completedDate = if (allDone) LocalDate.now() else task.completedDate,
+            completedDates = updatedCompletedDates
         )
         tasks[index] = updatedTask
         saveToDiskAsync(context.applicationContext)

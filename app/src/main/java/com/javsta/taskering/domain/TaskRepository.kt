@@ -186,7 +186,7 @@ object TaskRepository {
         }
     }
 
-    fun completeReminderSlot(
+   fun completeReminderSlot(
         context: Context,
         taskId: Long,
         reminderId: Int,
@@ -199,30 +199,37 @@ object TaskRepository {
         val task = tasks[index]
         val targetSlot = task.reminders.find { it.id == reminderId } ?: return
 
-        val updatedReminders = task.reminders.map { slot ->
-            if (slot.id == reminderId) slot.copy(isDone = true) else slot
-        }.toMutableList()
-
         val rule = task.repeatRule
         val isInfinite = rule?.isInfinite == true
+
+        val updatedReminders = task.reminders.toMutableList()
         if (isInfinite && rule != null) {
+            val idxSlot = updatedReminders.indexOfFirst { it.id == reminderId }
+            if (idxSlot != -1) {
+                updatedReminders[idxSlot] = updatedReminders[idxSlot].copy(isDone = true)
+            }
             val nextDate = rule.nextDateAfter(targetSlot.date)
             if (updatedReminders.none { it.date == nextDate && it.time == rule.time }) {
                 updatedReminders.add(ReminderSlot(date = nextDate, time = rule.time))
             }
+        } else {
+            val hasOtherPending = updatedReminders.any { it.id != reminderId && !it.isDone }
+            if (hasOtherPending) {
+                // Si aún quedan recordatorios pendientes, elimina el que ya se completó
+                updatedReminders.removeAll { it.id == reminderId }
+            } else {
+                val idxSlot = updatedReminders.indexOfFirst { it.id == reminderId }
+                if (idxSlot != -1) {
+                    updatedReminders[idxSlot] = updatedReminders[idxSlot].copy(isDone = true)
+                }
+            }
         }
 
-        val allSameDayDone = updatedReminders
-            .filter { it.date == targetSlot.date }
-            .all { it.isDone }
-
         val allDone = !isInfinite && updatedReminders.all { it.isDone }
-        val nowCompleted = if (allSameDayDone || allDone) true else task.isCompleted
-
         val updatedTask = task.copy(
             reminders = updatedReminders,
-            isCompleted = nowCompleted,
-            completedDate = if (nowCompleted) LocalDate.now() else task.completedDate
+            isCompleted = allDone,
+            completedDate = if (allDone) LocalDate.now() else task.completedDate
         )
         tasks[index] = updatedTask
         saveToDiskAsync(context.applicationContext)
@@ -232,7 +239,7 @@ object TaskRepository {
         } else if (allDone) {
             AlarmScheduler.cancelTaskAlarms(context.applicationContext, updatedTask)
         }
-    }
+    } 
 
     fun scheduleNextInfiniteOccurrence(
         context: Context,

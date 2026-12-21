@@ -141,13 +141,7 @@ fun CalendarScreen(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = currentMonth.format(monthFormatter).uppercase(),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
                         .size(28.dp)
@@ -167,6 +161,12 @@ fun CalendarScreen(
                         modifier = Modifier.size(18.dp)
                     )
                 }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = currentMonth.format(monthFormatter).uppercase(),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
             }
             IconButton(onClick = {
                 val now = LocalDate.now()
@@ -180,6 +180,7 @@ fun CalendarScreen(
                 )
             }
         }
+            
         Spacer(modifier = Modifier.height(8.dp))
 
         Card(

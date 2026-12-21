@@ -186,7 +186,7 @@ object TaskRepository {
         }
     }
 
-   fun completeReminderSlot(
+    fun completeReminderSlot(
         context: Context,
         taskId: Long,
         reminderId: Int,
@@ -202,30 +202,18 @@ object TaskRepository {
         val rule = task.repeatRule
         val isInfinite = rule?.isInfinite == true
 
-        val updatedReminders = task.reminders.toMutableList()
+        val updatedReminders = task.reminders.map { slot ->
+            if (slot.id == reminderId) slot.copy(isDone = true) else slot
+        }.toMutableList()
+
         if (isInfinite && rule != null) {
-            val idxSlot = updatedReminders.indexOfFirst { it.id == reminderId }
-            if (idxSlot != -1) {
-                updatedReminders[idxSlot] = updatedReminders[idxSlot].copy(isDone = true)
-            }
             val nextDate = rule.nextDateAfter(targetSlot.date)
             if (updatedReminders.none { it.date == nextDate && it.time == rule.time }) {
                 updatedReminders.add(ReminderSlot(date = nextDate, time = rule.time))
             }
-        } else {
-            val hasOtherPending = updatedReminders.any { it.id != reminderId && !it.isDone }
-            if (hasOtherPending) {
-                // Si aún quedan recordatorios pendientes, elimina el que ya se completó
-                updatedReminders.removeAll { it.id == reminderId }
-            } else {
-                val idxSlot = updatedReminders.indexOfFirst { it.id == reminderId }
-                if (idxSlot != -1) {
-                    updatedReminders[idxSlot] = updatedReminders[idxSlot].copy(isDone = true)
-                }
-            }
         }
 
-        val allDone = !isInfinite && updatedReminders.all { it.isDone }
+        val allDone = !isInfinite && updatedReminders.isNotEmpty() && updatedReminders.all { it.isDone }
         val updatedTask = task.copy(
             reminders = updatedReminders,
             isCompleted = allDone,
@@ -239,7 +227,7 @@ object TaskRepository {
         } else if (allDone) {
             AlarmScheduler.cancelTaskAlarms(context.applicationContext, updatedTask)
         }
-    } 
+    }
 
     fun scheduleNextInfiniteOccurrence(
         context: Context,

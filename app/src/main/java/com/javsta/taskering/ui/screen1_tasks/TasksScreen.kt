@@ -766,62 +766,78 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (isCompletedForRow) TextDecoration.LineThrough else TextDecoration.None
                     )
-                    val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter, doneSlotColor) {
+                    val summaryText = remember(task.reminders, task.repeatRule, task.completedDates, strings, hideDate, displayDate, onlyFutureAfter, doneSlotColor) {
+                        data class DisplayEntry(
+                            val date: LocalDate,
+                            val time: LocalTime,
+                            val isInfinite: Boolean,
+                            val isDone: Boolean
+                        )
+
+                        val entries = mutableListOf<DisplayEntry>()
                         val rule = task.repeatRule?.takeIf { it.isInfinite }
+
                         val baseReminders = when {
                             displayDate != null -> task.reminders.filter { it.date == displayDate }
                             onlyFutureAfter != null -> task.reminders.filter { it.date.isAfter(onlyFutureAfter) }
                             else -> task.reminders
                         }
-                        val extraReminders = if (rule != null) {
-                            baseReminders.filterNot { it.date == rule.baseDate && it.time == rule.time }
-                        } else {
-                            baseReminders
-                        }.sortedWith(compareBy({ it.date }, { it.time }))
+
+                        if (rule != null) {
+                            val targetDate = when {
+                                displayDate != null -> if (rule.matchesDate(displayDate) || task.completedDates.contains(displayDate)) displayDate else null
+                                onlyFutureAfter != null -> rule.nextDateAfter(onlyFutureAfter)
+                                else -> if (!rule.baseDate.isBefore(LocalDate.now())) rule.baseDate else rule.nextDateAfter(LocalDate.now().minusDays(1))
+                            }
+                            if (targetDate != null) {
+                                entries.add(
+                                    DisplayEntry(
+                                        date = targetDate,
+                                        time = rule.time,
+                                        isInfinite = true,
+                                        isDone = task.completedDates.contains(targetDate)
+                                    )
+                                )
+                            }
+                        }
+
+                        baseReminders.forEach { slot ->
+                            val duplicatesInfinite = rule != null &&
+                                entries.any { it.isInfinite && it.date == slot.date && it.time == slot.time }
+                            if (!duplicatesInfinite) {
+                                entries.add(
+                                    DisplayEntry(
+                                        date = slot.date,
+                                        time = slot.time,
+                                        isInfinite = false,
+                                        isDone = slot.isDone
+                                    )
+                                )
+                            }
+                        }
+
+                        val sortedEntries = entries.sortedWith(compareBy({ it.date }, { it.time }))
 
                         buildAnnotatedString {
-                            var hasAny = false
-
-                            if (rule != null) {
-                                val targetDate = when {
-                                    displayDate != null -> if (rule.matchesDate(displayDate) || task.completedDates.contains(displayDate)) displayDate else null
-                                    onlyFutureAfter != null -> rule.nextDateAfter(onlyFutureAfter)
-                                    else -> if (!rule.baseDate.isBefore(LocalDate.now())) rule.baseDate else rule.nextDateAfter(LocalDate.now().minusDays(1))
-                                }
-                                if (targetDate != null) {
-                                    hasAny = true
-                                    withStyle(SpanStyle(color = importantRed, fontWeight = FontWeight.Bold)) {
+                            val shown = sortedEntries.take(5)
+                            shown.forEachIndexed { index, entry ->
+                                if (index > 0) append(" | ")
+                                if (entry.isInfinite) {
+                                    withStyle(
+                                        SpanStyle(
+                                            color = if (entry.isDone) doneSlotColor else importantRed,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    ) {
                                         append("∞ ")
                                     }
-                                    val label = if (hideDate) {
-                                        "%02d:%02d".format(rule.time.hour, rule.time.minute)
-                                    } else {
-                                        "$targetDate • %02d:%02d".format(rule.time.hour, rule.time.minute)
-                                    }
-                                    if (task.completedDates.contains(targetDate)) {
-                                        withStyle(
-                                            SpanStyle(
-                                                textDecoration = TextDecoration.LineThrough,
-                                                color = doneSlotColor
-                                            )
-                                        ) {
-                                            append(label)
-                                        }
-                                    } else {
-                                        append(label)
-                                    }
                                 }
-                            }
-
-                            val shown = extraReminders.take(5)
-                            shown.forEachIndexed { index, slot ->
-                                if (hasAny || index > 0) append(" | ")
                                 val label = if (hideDate) {
-                                    "%02d:%02d".format(slot.time.hour, slot.time.minute)
+                                    "%02d:%02d".format(entry.time.hour, entry.time.minute)
                                 } else {
-                                    "${slot.date} %02d:%02d".format(slot.time.hour, slot.time.minute)
+                                    "${entry.date} %02d:%02d".format(entry.time.hour, entry.time.minute)
                                 }
-                                if (slot.isDone) {
+                                if (entry.isDone) {
                                     withStyle(
                                         SpanStyle(
                                             textDecoration = TextDecoration.LineThrough,
@@ -834,8 +850,8 @@ fun TaskSwipeRow(
                                     append(label)
                                 }
                             }
-                            if (extraReminders.size > 5) {
-                                append(" (+${extraReminders.size - 5})")
+                            if (sortedEntries.size > 5) {
+                                append(" (+${sortedEntries.size - 5})")
                             }
                         }
                     }

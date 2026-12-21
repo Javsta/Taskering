@@ -767,46 +767,38 @@ fun TaskSwipeRow(
                         textDecoration = if (isCompletedForRow) TextDecoration.LineThrough else TextDecoration.None
                     )
                     val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter, doneSlotColor) {
-                        if (task.repeatRule?.isInfinite == true) {
-                            val rule = task.repeatRule
-                            val targetDate = when {
-                                displayDate != null -> displayDate
-                                onlyFutureAfter != null -> rule.nextDateAfter(onlyFutureAfter)
-                                else -> if (!rule.baseDate.isBefore(LocalDate.now())) {
-                                    rule.baseDate
-                                } else {
-                                    rule.nextDateAfter(LocalDate.now().minusDays(1))
-                                }
-                            }
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(color = importantRed, fontWeight = FontWeight.Bold)) {
-                                    append("∞ ")
-                                }
-                                if (hideDate) {
-                                    append("%02d:%02d".format(rule.time.hour, rule.time.minute))
-                                } else {
-                                    append("$targetDate • %02d:%02d".format(rule.time.hour, rule.time.minute))
-                                }
-                            }
+                        val rule = task.repeatRule?.takeIf { it.isInfinite }
+                        val baseReminders = when {
+                            displayDate != null -> task.reminders.filter { it.date == displayDate }
+                            onlyFutureAfter != null -> task.reminders.filter { it.date.isAfter(onlyFutureAfter) }
+                            else -> task.reminders
+                        }
+                        val extraReminders = if (rule != null) {
+                            baseReminders.filterNot { it.date == rule.baseDate && it.time == rule.time }
                         } else {
-                            val baseReminders = when {
-                                displayDate != null -> task.reminders.filter { it.date == displayDate }
-                                onlyFutureAfter != null -> task.reminders.filter { it.date.isAfter(onlyFutureAfter) }
-                                else -> task.reminders
-                            }
-                            val sortedReminders = baseReminders
-                                .sortedWith(compareBy({ it.date }, { it.time }))
+                            baseReminders
+                        }.sortedWith(compareBy({ it.date }, { it.time }))
 
-                            buildAnnotatedString {
-                                val shown = sortedReminders.take(5)
-                                shown.forEachIndexed { index, slot ->
-                                    if (index > 0) append(" | ")
-                                    val label = if (hideDate) {
-                                        "%02d:%02d".format(slot.time.hour, slot.time.minute)
-                                    } else {
-                                        "${slot.date} %02d:%02d".format(slot.time.hour, slot.time.minute)
+                        buildAnnotatedString {
+                            var hasAny = false
+
+                            if (rule != null) {
+                                val targetDate = when {
+                                    displayDate != null -> if (rule.matchesDate(displayDate) || task.completedDates.contains(displayDate)) displayDate else null
+                                    onlyFutureAfter != null -> rule.nextDateAfter(onlyFutureAfter)
+                                    else -> if (!rule.baseDate.isBefore(LocalDate.now())) rule.baseDate else rule.nextDateAfter(LocalDate.now().minusDays(1))
+                                }
+                                if (targetDate != null) {
+                                    hasAny = true
+                                    withStyle(SpanStyle(color = importantRed, fontWeight = FontWeight.Bold)) {
+                                        append("∞ ")
                                     }
-                                    if (slot.isDone) {
+                                    val label = if (hideDate) {
+                                        "%02d:%02d".format(rule.time.hour, rule.time.minute)
+                                    } else {
+                                        "$targetDate • %02d:%02d".format(rule.time.hour, rule.time.minute)
+                                    }
+                                    if (task.completedDates.contains(targetDate)) {
                                         withStyle(
                                             SpanStyle(
                                                 textDecoration = TextDecoration.LineThrough,
@@ -819,9 +811,31 @@ fun TaskSwipeRow(
                                         append(label)
                                     }
                                 }
-                                if (sortedReminders.size > 5) {
-                                    append(" (+${sortedReminders.size - 5})")
+                            }
+
+                            val shown = extraReminders.take(5)
+                            shown.forEachIndexed { index, slot ->
+                                if (hasAny || index > 0) append(" | ")
+                                val label = if (hideDate) {
+                                    "%02d:%02d".format(slot.time.hour, slot.time.minute)
+                                } else {
+                                    "${slot.date} %02d:%02d".format(slot.time.hour, slot.time.minute)
                                 }
+                                if (slot.isDone) {
+                                    withStyle(
+                                        SpanStyle(
+                                            textDecoration = TextDecoration.LineThrough,
+                                            color = doneSlotColor
+                                        )
+                                    ) {
+                                        append(label)
+                                    }
+                                } else {
+                                    append(label)
+                                }
+                            }
+                            if (extraReminders.size > 5) {
+                                append(" (+${extraReminders.size - 5})")
                             }
                         }
                     }

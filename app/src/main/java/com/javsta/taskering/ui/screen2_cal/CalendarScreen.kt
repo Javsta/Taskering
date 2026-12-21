@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -74,7 +76,7 @@ fun CalendarScreen(
 
     val today = remember { LocalDate.now() }
     var selectedDate by remember { mutableStateOf(today) }
-    val currentMonth = remember(selectedDate) { YearMonth.from(selectedDate) }
+    var currentMonth by remember { mutableStateOf(YearMonth.from(today)) }
     val firstDayOffset = remember(currentMonth) { currentMonth.atDay(1).dayOfWeek.value - 1 }
     val daysInMonth = remember(currentMonth) {
         (1..currentMonth.lengthOfMonth()).map { currentMonth.atDay(it) }
@@ -117,12 +119,60 @@ fun CalendarScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = currentMonth.format(monthFormatter).uppercase(),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-            IconButton(onClick = { selectedDate = LocalDate.now() }) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .border(
+                            width = 1.5.dp,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                            shape = CircleShape
+                        )
+                        .clickable { currentMonth = currentMonth.minusMonths(1) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronLeft,
+                        contentDescription = if (strings.isEnglish) "Previous month" else "Mes anterior",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = currentMonth.format(monthFormatter).uppercase(),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .border(
+                            width = 1.5.dp,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                            shape = CircleShape
+                        )
+                        .clickable { currentMonth = currentMonth.plusMonths(1) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = if (strings.isEnglish) "Next month" else "Mes siguiente",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            IconButton(onClick = {
+                val now = LocalDate.now()
+                selectedDate = now
+                currentMonth = YearMonth.from(now)
+            }) {
                 Icon(
                     imageVector = Icons.Default.Today,
                     contentDescription = strings.goToTodayDesc,

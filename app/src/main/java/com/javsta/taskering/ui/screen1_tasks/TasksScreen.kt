@@ -585,6 +585,7 @@ fun TaskSwipeRow(
     val deleteRed = Color(0xFFD32F2F)
     val editBlue = Color(0xFF1976D2)
     val completeGreen = Color(0xFF4CAF50)
+    val doneSlotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
 
     val cardContainerColor = if (task.isImportant) {
         MaterialTheme.colorScheme.surfaceContainerHighest
@@ -765,8 +766,7 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (isCompletedForRow) TextDecoration.LineThrough else TextDecoration.None
                     )
-                   val doneSlotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                   val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter, doneSlotColor) {
+                    val summaryText = remember(task.reminders, task.repeatRule, strings, hideDate, displayDate, onlyFutureAfter, doneSlotColor) {
                         if (task.repeatRule?.isInfinite == true) {
                             val rule = task.repeatRule
                             val targetDate = when {
@@ -1168,7 +1168,7 @@ fun MultiReminderDialog(
                                 IconButton(
                                     onClick = {
                                         repeatRule = null
-                                        reminderList.clear()
+                                        reminderList.removeAll { it.date == rule.baseDate && it.time == rule.time }
                                     },
                                     modifier = Modifier.size(28.dp)
                                 ) {
@@ -1176,17 +1176,26 @@ fun MultiReminderDialog(
                                 }
                             }
                             HorizontalDivider()
-                        } else if (reminderList.isNotEmpty()) {
+                        }
+
+                        val extraSlots = if (repeatRule?.isInfinite == true) {
+                            val rule = repeatRule!!
+                            reminderList.filterNot { it.date == rule.baseDate && it.time == rule.time }
+                        } else {
+                            reminderList
+                        }
+
+                        if (extraSlots.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = strings.confirmedReminders(reminderList.size),
+                                text = strings.confirmedReminders(extraSlots.size),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.align(Alignment.Start)
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             HorizontalDivider()
-                            reminderList.take(4).forEach { slot ->
+                            extraSlots.take(4).forEach { slot ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1220,11 +1229,20 @@ fun MultiReminderDialog(
                                         modifier = Modifier.size(28.dp)
                                     ) {
                                         Icon(Icons.Default.Close, contentDescription = strings.removeDesc, modifier = Modifier.size(18.dp))
-                   if (repeatRule?.isInfinite == true) {
-                            val rule = repeatRule!!
-                            ...
+                                    }
+                                }
+                            }
                             HorizontalDivider()
-                        } else if (reminderList.isNotEmpty()) { 
+                            if (extraSlots.size > 4) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = strings.andMoreReminders(extraSlots.size - 4),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.align(Alignment.Start)
+                                )
+                            }
+                        }
                     }
                 },
                 confirmButton = {

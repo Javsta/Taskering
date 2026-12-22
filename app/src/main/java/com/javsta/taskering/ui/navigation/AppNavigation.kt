@@ -24,6 +24,7 @@ import com.javsta.taskering.ui.screen3_config.SettingsScreen
 import com.javsta.taskering.ui.theme.LocalStrings
 
 private const val KEY_SOUND_URI = "notification_sound_uri"
+private const val UI_PREFS_NAME = "taskering_ui_prefs"
 
 sealed class BottomNavItem(val route: String, val icon: ImageVector) {
     data object Tasks : BottomNavItem("tasks", Icons.Default.TaskAlt)
@@ -46,6 +47,9 @@ fun MainAppScaffold(
     val context = LocalContext.current
     val prefs = remember {
         context.getSharedPreferences(AlarmActionReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+    }
+    val uiPrefs = remember {
+        context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
     }
 
     val strings = LocalStrings.current
@@ -71,6 +75,10 @@ fun MainAppScaffold(
                 AlarmActionReceiver.DEFAULT_SNOOZE_SHOW_SHEET
             )
         )
+    }
+    // 0 = Domingo (default), 1 = Lunes
+    var firstDayOfWeek by remember {
+        mutableIntStateOf(uiPrefs.getInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, 0))
     }
 
     val selectedCalendarIds = remember { mutableStateListOf<Long>() }
@@ -135,6 +143,7 @@ fun MainAppScaffold(
                 TasksScreen(
                     tasks = tasks,
                     soundUriString = selectedSoundUri,
+                    firstDayOfWeek = firstDayOfWeek,
                     editTaskIdFromNotification = editTaskIdFromNotification,
                     onEditTaskHandled = onEditTaskHandled
                 )
@@ -143,13 +152,19 @@ fun MainAppScaffold(
                 CalendarScreen(
                     selectedCalendarIds = selectedCalendarIds,
                     initializedCalendars = initializedCalendars,
-                    onInitCalendars = initCalendars
+                    onInitCalendars = initCalendars,
+                    firstDayOfWeek = firstDayOfWeek
                 )
             }
             composable(BottomNavItem.Settings.route) {
                 SettingsScreen(
                     selectedTheme = themeMode,
                     onThemeSelected = onThemeChange,
+                    selectedFirstDayOfWeek = firstDayOfWeek,
+                    onFirstDayOfWeekSelected = { day ->
+                        firstDayOfWeek = day
+                        uiPrefs.edit().putInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, day).apply()
+                    },
                     selectedLanguage = languageMode,
                     onLanguageSelected = onLanguageChange,
                     accentColors = accentColors,

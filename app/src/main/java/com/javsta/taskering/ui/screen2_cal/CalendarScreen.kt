@@ -212,14 +212,15 @@ fun CalendarScreen(
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    weekHeaders.forEach { dayName ->
+                    weekHeaders.forEachIndexed { index, dayName ->
+                        val isSundayHeader = if (firstDayOfWeek == 1) index == 6 else index == 0
                         Text(
                             text = dayName,
                             modifier = Modifier.weight(1f),
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = if (isSundayHeader) Color(0xFFD32F2F) else MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -243,6 +244,7 @@ fun CalendarScreen(
                                 } else {
                                     val date = daysInMonth[dayIndex]
                                     val isSelected = date == selectedDate
+                                    val isSunday = date.dayOfWeek == DayOfWeek.SUNDAY
                                     val dayColors = monthData.colorsByDay[date.dayOfMonth].orEmpty()
 
                                     Column(
@@ -261,7 +263,11 @@ fun CalendarScreen(
                                     ) {
                                         Text(
                                             text = date.dayOfMonth.toString(),
-                                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                            color = when {
+                                                isSelected -> Color.White
+                                                isSunday -> Color(0xFFD32F2F)
+                                                else -> MaterialTheme.colorScheme.onSurface
+                                            }
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Row(

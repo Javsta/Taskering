@@ -1,11 +1,12 @@
 package com.javsta.taskering.domain.model
 
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 enum class RepeatFrequency {
-    DAILY, WEEKLY, MONTHLY, YEARLY
+    DAILY, WEEKLY, MONTHLY, YEARLY, WEEKDAYS
 }
 
 data class RepeatRule(
@@ -14,17 +15,11 @@ data class RepeatRule(
     val time: LocalTime,
     val isInfinite: Boolean = true
 ) {
-    /**
-     * Comprueba si una fecha exacta coincide con la regla de repetición:
-     * - DAILY: todos los días desde baseDate
-     * - WEEKLY: el mismo día de la semana
-     * - MONTHLY: el mismo número de día del mes
-     * - YEARLY: la misma fecha (día y mes) cada año
-     */
     fun matchesDate(date: LocalDate): Boolean {
         if (date.isBefore(baseDate)) return false
         return when (frequency) {
             RepeatFrequency.DAILY -> true
+            RepeatFrequency.WEEKDAYS -> date.dayOfWeek != DayOfWeek.SATURDAY && date.dayOfWeek != DayOfWeek.SUNDAY
             RepeatFrequency.WEEKLY -> date.dayOfWeek == baseDate.dayOfWeek
             RepeatFrequency.MONTHLY -> {
                 val months = ChronoUnit.MONTHS.between(
@@ -43,13 +38,17 @@ data class RepeatRule(
         }
     }
 
-    /**
-     * Calcula la siguiente fecha estrictamente posterior a [afterDate] según la frecuencia.
-     */
     fun nextDateAfter(afterDate: LocalDate): LocalDate {
         val ref = if (afterDate.isBefore(baseDate)) baseDate.minusDays(1) else afterDate
         return when (frequency) {
             RepeatFrequency.DAILY -> ref.plusDays(1)
+            RepeatFrequency.WEEKDAYS -> {
+                var candidate = ref.plusDays(1)
+                while (candidate.dayOfWeek == DayOfWeek.SATURDAY || candidate.dayOfWeek == DayOfWeek.SUNDAY) {
+                    candidate = candidate.plusDays(1)
+                }
+                candidate
+            }
             RepeatFrequency.WEEKLY -> {
                 val weeks = ChronoUnit.WEEKS.between(baseDate, ref).coerceAtLeast(0)
                 var candidate = baseDate.plusWeeks(weeks)

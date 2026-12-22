@@ -73,6 +73,7 @@ import kotlin.math.roundToInt
 fun TasksScreen(
     tasks: MutableList<Task>,
     soundUriString: String?,
+    firstDayOfWeek: Int = 0, // 0 = Domingo, 1 = Lunes
     editTaskIdFromNotification: Long? = null,
     onEditTaskHandled: () -> Unit = {}
 ) {
@@ -240,6 +241,7 @@ fun TasksScreen(
             WeeklyStripHeader(
                 selectedDate = selectedDate,
                 tasks = tasks,
+                firstDayOfWeek = firstDayOfWeek,
                 onDateSelected = { selectedDate = it }
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -406,13 +408,15 @@ fun TasksScreen(
 fun WeeklyStripHeader(
     selectedDate: LocalDate,
     tasks: List<Task>,
+    firstDayOfWeek: Int = 0, // 0 = Domingo, 1 = Lunes
     onDateSelected: (LocalDate) -> Unit
 ) {
     val strings = LocalStrings.current
     val today = remember { LocalDate.now() }
-    val weekDays = remember(today) {
-        val monday = today.with(DayOfWeek.MONDAY)
-        (0..6).map { monday.plusDays(it.toLong()) }
+    val weekDays = remember(today, firstDayOfWeek) {
+        val startDay = if (firstDayOfWeek == 1) DayOfWeek.MONDAY else DayOfWeek.SUNDAY
+        val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(startDay))
+        (0..6).map { weekStart.plusDays(it.toLong()) }
     }
 
     val countsByDay by remember(weekDays) {

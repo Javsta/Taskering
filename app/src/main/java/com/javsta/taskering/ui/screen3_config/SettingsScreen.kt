@@ -78,6 +78,8 @@ private fun Modifier.verticalScrollbar(
 fun SettingsScreen(
     selectedTheme: Int,
     onThemeSelected: (Int) -> Unit,
+    selectedFirstDayOfWeek: Int,
+    onFirstDayOfWeekSelected: (Int) -> Unit,
     selectedLanguage: Int,
     onLanguageSelected: (Int) -> Unit,
     accentColors: List<Color>,
@@ -105,6 +107,13 @@ fun SettingsScreen(
             Pair(strings.themeAuto, 0),
             Pair(strings.themeDark, 2),
             Pair(strings.themeLight, 1)
+        )
+    }
+
+    val firstDaySegments = remember(strings) {
+        listOf(
+            Pair(strings.sundayLabel, 0),
+            Pair(strings.mondayLabel, 1)
         )
     }
 
@@ -173,6 +182,22 @@ fun SettingsScreen(
                     selected = selectedTheme == modeValue,
                     onClick = { onThemeSelected(modeValue) },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = themeSegments.size),
+                    label = { Text(label) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Primer día de la semana: Domingo / Lunes
+        Text(strings.firstDayOfWeekTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(8.dp))
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            firstDaySegments.forEachIndexed { index, (label, dayValue) ->
+                SegmentedButton(
+                    selected = selectedFirstDayOfWeek == dayValue,
+                    onClick = { onFirstDayOfWeekSelected(dayValue) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = firstDaySegments.size),
                     label = { Text(label) }
                 )
             }

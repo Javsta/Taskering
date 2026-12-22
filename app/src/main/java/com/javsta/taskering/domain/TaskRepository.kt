@@ -13,18 +13,31 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.TemporalAdjusters
 
 object TaskRepository {
     private const val PREFS_NAME = "taskering_storage"
     private const val KEY_TASKS = "saved_tasks_json"
+
+    // SharedPreferences para leer el primer día de la semana configurado
+    private const val UI_PREFS_NAME = "taskering_ui_prefs"
+    const val KEY_FIRST_DAY_OF_WEEK = "first_day_of_week" // 0 = Domingo (default), 1 = Lunes
 
     // Un solo hilo de escritura evita que dos guardados rápidos se sobrescriban en desorden
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     val tasks = mutableStateListOf<Task>()
     private var isLoaded = false
+
+    fun getStartOfCurrentWeek(context: Context, today: LocalDate = LocalDate.now()): LocalDate {
+        val uiPrefs = context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+        val firstDayPref = uiPrefs.getInt(KEY_FIRST_DAY_OF_WEEK, 0)
+        val firstDayOfWeek = if (firstDayPref == 1) DayOfWeek.MONDAY else DayOfWeek.SUNDAY
+        return today.with(TemporalAdjusters.previousOrSame(firstDayOfWeek))
+    }
 
     fun init(context: Context) {
         if (!isLoaded) {
@@ -301,6 +314,7 @@ object TaskRepository {
 
     fun cleanupPreviousDayCompleted(context: Context, soundUriString: String? = null) {
         val today = LocalDate.now()
+        val weekStart = getStartOfCurrentWeek(context, today)
         var changed = false
         val iterator = tasks.listIterator()
 
@@ -309,27 +323,27 @@ object TaskRepository {
             val rule = task.repeatRule
 
             if (rule != null && rule.isInfinite) {
-                val validCompletedDates = task.completedDates.filterNot { it.isBefore(today) }.toSet()
-                val futureOrToday = task.reminders
-                    .filter { !it.date.isBefore(today) }
+                val validCompletedDates = task.completedDates.filterNot { it.isBefore(weekStart) }.toSet()
+                val keptReminders = task.reminders
+                    .filter { !it.date.isBefore(weekStart) }
                     .toMutableList()
 
                 val nextUpcoming = if (rule.matchesDate(today)) today else rule.nextDateAfter(today.minusDays(1))
-                if (futureOrToday.none { it.date == nextUpcoming && it.time == rule.time }) {
-                    futureOrToday.add(ReminderSlot(date = nextUpcoming, time = rule.time))
+                if (keptReminders.none { it.date == nextUpcoming && it.time == rule.time }) {
+                    keptReminders.add(ReminderSlot(date = nextUpcoming, time = rule.time))
                 }
 
-                val wasCompletedBeforeToday = task.isCompleted &&
-                    (task.completedDate == null || task.completedDate.isBefore(today))
+                val wasCompletedBeforeWeek = task.isCompleted &&
+                    (task.completedDate == null || task.completedDate.isBefore(weekStart))
 
-                if (wasCompletedBeforeToday ||
-                    futureOrToday.size != task.reminders.size ||
+                if (wasCompletedBeforeWeek ||
+                    keptReminders.size != task.reminders.size ||
                     validCompletedDates.size != task.completedDates.size
                 ) {
                     val refreshed = task.copy(
-                        reminders = futureOrToday,
-                        isCompleted = if (wasCompletedBeforeToday) false else task.isCompleted,
-                        completedDate = if (wasCompletedBeforeToday) null else task.completedDate,
+                        reminders = keptReminders,
+                        isCompleted = if (wasCompletedBeforeWeek) false else task.isCompleted,
+                        completedDate = if (wasCompletedBeforeWeek) null else task.completedDate,
                         completedDates = validCompletedDates
                     )
                     iterator.set(refreshed)
@@ -339,15 +353,16 @@ object TaskRepository {
                 continue
             }
 
+            // Solo elimina recordatorios completados anteriores al inicio de la semana actual
             val remainingReminders = task.reminders.filterNot { slot ->
-                slot.isDone && slot.date.isBefore(today)
+                slot.isDone && slot.date.isBefore(weekStart)
             }
 
             val effectiveCompletedDate = task.completedDate
                 ?: task.reminders.maxOfOrNull { it.date }
 
-            if (task.isCompleted && effectiveCompletedDate != null && effectiveCompletedDate.isBefore(today)) {
-                val futureReminders = remainingReminders.filter { !it.date.isBefore(today) }
+            if (task.isCompleted && effectiveCompletedDate != null && effectiveCompletedDate.isBefore(weekStart)) {
+                val futureReminders = remainingReminders.filter { !it.date.isBefore(weekStart) }
                 if (futureReminders.isEmpty()) {
                     iterator.remove()
                 } else {

@@ -54,7 +54,8 @@ private data class MonthCalendarData(
 fun CalendarScreen(
     selectedCalendarIds: List<Long>,
     initializedCalendars: Boolean,
-    onInitCalendars: (List<Long>) -> Unit
+    onInitCalendars: (List<Long>) -> Unit,
+    firstDayOfWeek: Int = 0 // 0 = Domingo, 1 = Lunes
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -77,7 +78,16 @@ fun CalendarScreen(
     val today = remember { LocalDate.now() }
     var selectedDate by remember { mutableStateOf(today) }
     var currentMonth by remember { mutableStateOf(YearMonth.from(today)) }
-    val firstDayOffset = remember(currentMonth) { currentMonth.atDay(1).dayOfWeek.value - 1 }
+
+    val weekHeaders = remember(strings, firstDayOfWeek) {
+        if (firstDayOfWeek == 1) strings.weekHeadersMonday else strings.weekHeadersSunday
+    }
+
+    val firstDayOffset = remember(currentMonth, firstDayOfWeek) {
+        val dowValue = currentMonth.atDay(1).dayOfWeek.value // 1=Lunes .. 7=Domingo
+        if (firstDayOfWeek == 1) dowValue - 1 else dowValue % 7
+    }
+
     val daysInMonth = remember(currentMonth) {
         (1..currentMonth.lengthOfMonth()).map { currentMonth.atDay(it) }
     }
@@ -193,7 +203,7 @@ fun CalendarScreen(
                 )
             }
         }
-            
+
         Spacer(modifier = Modifier.height(8.dp))
 
         Card(
@@ -202,7 +212,7 @@ fun CalendarScreen(
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    strings.weekHeaders.forEach { dayName ->
+                    weekHeaders.forEach { dayName ->
                         Text(
                             text = dayName,
                             modifier = Modifier.weight(1f),

@@ -366,6 +366,7 @@ fun TasksScreen(
             }
         )
     }
+
     editingTask?.let { taskToEdit ->
         MultiReminderDialog(
             initialTask = taskToEdit,
@@ -374,7 +375,6 @@ fun TasksScreen(
             firstDayOfWeek = firstDayOfWeek,
             onDismiss = { editingTask = null },
             onConfirm = { title, slots, repeatRule ->
-                // ... el resto queda igual
                 AlarmScheduler.cancelTaskAlarms(context, taskToEdit)
 
                 val currentDay = LocalDate.now()
@@ -815,7 +815,7 @@ fun TaskSwipeRow(
                                     DisplayEntry(
                                         date = slot.date,
                                         time = slot.time,
-                                        isInfinite = false,
+                                        isInfinite = rule != null && slot.time == rule.time && rule.matchesDate(slot.date),
                                         isDone = slot.isDone
                                     )
                                 )
@@ -1490,7 +1490,6 @@ fun RepeatConfigDialog(
 
                 Text(strings.repeatModeLabel, style = MaterialTheme.typography.labelLarge)
 
-                // Por número de eventos
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -1522,7 +1521,6 @@ fun RepeatConfigDialog(
                     )
                 }
 
-                // Hasta una fecha (arriba de Repetir infinitamente)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -1554,7 +1552,6 @@ fun RepeatConfigDialog(
                     }
                 }
 
-                // Repetir infinitamente
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -1732,4 +1729,3 @@ private fun EndDateCalendarDialog(
         }
     )
 }
-

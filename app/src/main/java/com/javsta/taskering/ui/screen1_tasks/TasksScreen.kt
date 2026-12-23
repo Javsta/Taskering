@@ -1361,17 +1361,17 @@ fun MultiReminderDialog(
                         )
                     }
                     RepeatEndMode.COUNT -> {
-                        repeatRule = null
+                        // NO borramos repeatRule si ya existe uno infinito
                         val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }
                         val newSlots = ArrayList<ReminderSlot>(eventCount)
+                        val tempRule = RepeatRule(frequency, currentBaseDate, time, false)
                         var candidate = if (frequency == RepeatFrequency.WEEKDAYS &&
                             (currentBaseDate.dayOfWeek == DayOfWeek.SATURDAY || currentBaseDate.dayOfWeek == DayOfWeek.SUNDAY)
                         ) {
-                            RepeatRule(frequency, currentBaseDate, time, false).nextDateAfter(currentBaseDate)
+                            tempRule.nextDateAfter(currentBaseDate)
                         } else {
                             currentBaseDate
                         }
-                        val tempRule = RepeatRule(frequency, currentBaseDate, time, false)
                         repeat(eventCount) {
                             if (existingKeys.add(candidate to time)) {
                                 newSlots.add(ReminderSlot(date = candidate, time = time))
@@ -1380,6 +1380,28 @@ fun MultiReminderDialog(
                         }
                         reminderList.addAll(newSlots)
                     }
+                    RepeatEndMode.UNTIL_DATE -> {
+                        // NO borramos repeatRule si ya existe uno infinito
+                        val safeEndDate = if (endDate != null && !endDate.isBefore(currentBaseDate)) endDate else currentBaseDate
+                        val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }
+                        val newSlots = mutableListOf<ReminderSlot>()
+                        val tempRule = RepeatRule(frequency, currentBaseDate, time, false)
+                        var candidate = if (frequency == RepeatFrequency.WEEKDAYS &&
+                            (currentBaseDate.dayOfWeek == DayOfWeek.SATURDAY || currentBaseDate.dayOfWeek == DayOfWeek.SUNDAY)
+                        ) {
+                            tempRule.nextDateAfter(currentBaseDate)
+                        } else {
+                            currentBaseDate
+                        }
+                        while (!candidate.isAfter(safeEndDate) && newSlots.size < 365) {
+                            if (existingKeys.add(candidate to time)) {
+                                newSlots.add(ReminderSlot(date = candidate, time = time))
+                            }
+                            candidate = tempRule.nextDateAfter(candidate)
+                        }
+                        reminderList.addAll(newSlots)
+                    }
+                }
                     RepeatEndMode.UNTIL_DATE -> {
                         repeatRule = null
                         val safeEndDate = if (endDate != null && !endDate.isBefore(currentBaseDate)) endDate else currentBaseDate

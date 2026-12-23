@@ -1337,7 +1337,7 @@ fun MultiReminderDialog(
         }
     }
 
-    if (showRepeatDialog) {
+   if (showRepeatDialog) {
         val currentMillis = datePickerState.selectedDateMillis ?: System.currentTimeMillis()
         val currentBaseDate = Instant.ofEpochMilli(currentMillis).atZone(ZoneOffset.UTC).toLocalDate()
 
@@ -1361,7 +1361,6 @@ fun MultiReminderDialog(
                         )
                     }
                     RepeatEndMode.COUNT -> {
-                        // NO borramos repeatRule si ya existe uno infinito
                         val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }
                         val newSlots = ArrayList<ReminderSlot>(eventCount)
                         val tempRule = RepeatRule(frequency, currentBaseDate, time, false)
@@ -1381,29 +1380,6 @@ fun MultiReminderDialog(
                         reminderList.addAll(newSlots)
                     }
                     RepeatEndMode.UNTIL_DATE -> {
-                        // NO borramos repeatRule si ya existe uno infinito
-                        val safeEndDate = if (endDate != null && !endDate.isBefore(currentBaseDate)) endDate else currentBaseDate
-                        val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }
-                        val newSlots = mutableListOf<ReminderSlot>()
-                        val tempRule = RepeatRule(frequency, currentBaseDate, time, false)
-                        var candidate = if (frequency == RepeatFrequency.WEEKDAYS &&
-                            (currentBaseDate.dayOfWeek == DayOfWeek.SATURDAY || currentBaseDate.dayOfWeek == DayOfWeek.SUNDAY)
-                        ) {
-                            tempRule.nextDateAfter(currentBaseDate)
-                        } else {
-                            currentBaseDate
-                        }
-                        while (!candidate.isAfter(safeEndDate) && newSlots.size < 365) {
-                            if (existingKeys.add(candidate to time)) {
-                                newSlots.add(ReminderSlot(date = candidate, time = time))
-                            }
-                            candidate = tempRule.nextDateAfter(candidate)
-                        }
-                        reminderList.addAll(newSlots)
-                    }
-                }
-                    RepeatEndMode.UNTIL_DATE -> {
-                        repeatRule = null
                         val safeEndDate = if (endDate != null && !endDate.isBefore(currentBaseDate)) endDate else currentBaseDate
                         val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }
                         val newSlots = mutableListOf<ReminderSlot>()
@@ -1427,7 +1403,7 @@ fun MultiReminderDialog(
                 showRepeatDialog = false
             }
         )
-    }
+    } 
 
     validationErrorMessage?.let { message ->
         AlertDialog(

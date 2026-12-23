@@ -773,7 +773,8 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (isCompletedForRow) TextDecoration.LineThrough else TextDecoration.None
                     )
-                    val summaryText = remember(
+                    
+                val summaryText = remember(
                         task.reminders,
                         task.repeatRule,
                         task.completedDates,
@@ -781,8 +782,7 @@ fun TaskSwipeRow(
                         hideDate,
                         displayDate,
                         onlyFutureAfter,
-                        doneSlotColor,
-                        primaryColor
+                        doneSlotColor
                     ) {
                         data class DisplayEntry(
                             val date: LocalDate,
@@ -836,11 +836,16 @@ fun TaskSwipeRow(
                         val sortedEntries = entries.sortedWith(compareBy({ it.date }, { it.time }))
                         val isFutureSection = onlyFutureAfter != null
 
+                        // En Futuro solo mostramos el más próximo (priorizando no completados)
+                        val shown = if (isFutureSection) {
+                            listOfNotNull(sortedEntries.firstOrNull { !it.isDone } ?: sortedEntries.firstOrNull())
+                        } else {
+                            sortedEntries.take(5)
+                        }
+
                         buildAnnotatedString {
-                            val shown = sortedEntries.take(5)
                             shown.forEachIndexed { index, entry ->
                                 if (index > 0) append(" | ")
-                                val isNearestFuture = isFutureSection && index == 0 && !entry.isDone
 
                                 if (entry.isInfinite) {
                                     withStyle(
@@ -859,45 +864,41 @@ fun TaskSwipeRow(
                                     "${entry.date} %02d:%02d".format(entry.time.hour, entry.time.minute)
                                 }
 
-                                when {
-                                    entry.isDone -> {
-                                        withStyle(
-                                            SpanStyle(
-                                                textDecoration = TextDecoration.LineThrough,
-                                                color = doneSlotColor
-                                            )
-                                        ) {
-                                            append(label)
-                                        }
+                                if (entry.isDone) {
+                                    withStyle(
+                                        SpanStyle(
+                                            textDecoration = TextDecoration.LineThrough,
+                                            color = doneSlotColor
+                                        )
+                                    ) {
+                                        append(label)
                                     }
-                                    isNearestFuture -> {
-                                        withStyle(
-                                            SpanStyle(
-                                                color = primaryColor,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        ) {
-                                            append(label)
-                                        }
-                                    }
-                                    else -> {
+                                } else {
+                                    withStyle(
+                                        SpanStyle(
+                                            color = Color.Black,
+                                            fontWeight = if (isFutureSection) FontWeight.Medium else FontWeight.Normal
+                                        )
+                                    ) {
                                         append(label)
                                     }
                                 }
                             }
-                            if (sortedEntries.size > 5) {
-                                append(" (+${sortedEntries.size - 5})")
+                            if (!isFutureSection && sortedEntries.size > 5) {
+                                withStyle(SpanStyle(color = Color.Black)) {
+                                    append(" (+${sortedEntries.size - 5})")
+                                }
                             }
                         }
                     }
                     Text(
                         text = summaryText,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color.Black,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
+                    
                 if (task.isImportant) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(

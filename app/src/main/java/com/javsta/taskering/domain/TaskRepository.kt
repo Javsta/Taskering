@@ -22,11 +22,9 @@ object TaskRepository {
     private const val PREFS_NAME = "taskering_storage"
     private const val KEY_TASKS = "saved_tasks_json"
 
-    // SharedPreferences para leer el primer día de la semana configurado
     private const val UI_PREFS_NAME = "taskering_ui_prefs"
     const val KEY_FIRST_DAY_OF_WEEK = "first_day_of_week" // 0 = Domingo (default), 1 = Lunes
 
-    // Un solo hilo de escritura evita que dos guardados rápidos se sobrescriban en desorden
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     val tasks = mutableStateListOf<Task>()
@@ -353,7 +351,6 @@ object TaskRepository {
                 continue
             }
 
-            // Solo elimina recordatorios completados anteriores al inicio de la semana actual
             val remainingReminders = task.reminders.filterNot { slot ->
                 slot.isDone && slot.date.isBefore(weekStart)
             }

@@ -356,6 +356,7 @@ fun TasksScreen(
             initialTask = null,
             initialDate = selectedDate,
             initialStep = 1,
+            firstDayOfWeek = firstDayOfWeek,
             onDismiss = { showAddDialog = false },
             onConfirm = { title, slots, repeatRule ->
                 val newTask = Task(title = title, reminders = slots, repeatRule = repeatRule)
@@ -365,14 +366,15 @@ fun TasksScreen(
             }
         )
     }
-
     editingTask?.let { taskToEdit ->
         MultiReminderDialog(
             initialTask = taskToEdit,
             initialDate = selectedDate,
             initialStep = editingInitialStep,
+            firstDayOfWeek = firstDayOfWeek,
             onDismiss = { editingTask = null },
             onConfirm = { title, slots, repeatRule ->
+                // ... el resto queda igual
                 AlarmScheduler.cancelTaskAlarms(context, taskToEdit)
 
                 val currentDay = LocalDate.now()
@@ -887,6 +889,7 @@ fun MultiReminderDialog(
     initialTask: Task?,
     initialDate: LocalDate,
     initialStep: Int = 1,
+    firstDayOfWeek: Int = 0,
     onDismiss: () -> Unit,
     onConfirm: (String, List<ReminderSlot>, RepeatRule?) -> Unit
 ) {

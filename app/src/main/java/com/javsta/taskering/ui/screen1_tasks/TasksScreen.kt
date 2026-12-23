@@ -587,6 +587,7 @@ fun TaskSwipeRow(
     val scope = rememberCoroutineScope()
 
     val pageBgColor = MaterialTheme.colorScheme.background
+    val primaryColor = MaterialTheme.colorScheme.primary
     val importantRed = Color(0xFFE53935)
     val deleteRed = Color(0xFFD32F2F)
     val editBlue = Color(0xFF1976D2)
@@ -772,7 +773,17 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (isCompletedForRow) TextDecoration.LineThrough else TextDecoration.None
                     )
-                    val summaryText = remember(task.reminders, task.repeatRule, task.completedDates, strings, hideDate, displayDate, onlyFutureAfter, doneSlotColor) {
+                    val summaryText = remember(
+                        task.reminders,
+                        task.repeatRule,
+                        task.completedDates,
+                        strings,
+                        hideDate,
+                        displayDate,
+                        onlyFutureAfter,
+                        doneSlotColor,
+                        primaryColor
+                    ) {
                         data class DisplayEntry(
                             val date: LocalDate,
                             val time: LocalTime,
@@ -823,11 +834,14 @@ fun TaskSwipeRow(
                         }
 
                         val sortedEntries = entries.sortedWith(compareBy({ it.date }, { it.time }))
+                        val isFutureSection = onlyFutureAfter != null
 
                         buildAnnotatedString {
                             val shown = sortedEntries.take(5)
                             shown.forEachIndexed { index, entry ->
                                 if (index > 0) append(" | ")
+                                val isNearestFuture = isFutureSection && index == 0 && !entry.isDone
+
                                 if (entry.isInfinite) {
                                     withStyle(
                                         SpanStyle(
@@ -838,22 +852,37 @@ fun TaskSwipeRow(
                                         append("∞ ")
                                     }
                                 }
+
                                 val label = if (hideDate) {
                                     "%02d:%02d".format(entry.time.hour, entry.time.minute)
                                 } else {
                                     "${entry.date} %02d:%02d".format(entry.time.hour, entry.time.minute)
                                 }
-                                if (entry.isDone) {
-                                    withStyle(
-                                        SpanStyle(
-                                            textDecoration = TextDecoration.LineThrough,
-                                            color = doneSlotColor
-                                        )
-                                    ) {
+
+                                when {
+                                    entry.isDone -> {
+                                        withStyle(
+                                            SpanStyle(
+                                                textDecoration = TextDecoration.LineThrough,
+                                                color = doneSlotColor
+                                            )
+                                        ) {
+                                            append(label)
+                                        }
+                                    }
+                                    isNearestFuture -> {
+                                        withStyle(
+                                            SpanStyle(
+                                                color = primaryColor,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        ) {
+                                            append(label)
+                                        }
+                                    }
+                                    else -> {
                                         append(label)
                                     }
-                                } else {
-                                    append(label)
                                 }
                             }
                             if (sortedEntries.size > 5) {
@@ -1353,25 +1382,24 @@ fun MultiReminderDialog(
                     }
                     RepeatEndMode.UNTIL_DATE -> {
                         repeatRule = null
-                        if (endDate != null && !endDate.isBefore(currentBaseDate)) {
-                            val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }
-                            val newSlots = mutableListOf<ReminderSlot>()
-                            val tempRule = RepeatRule(frequency, currentBaseDate, time, false)
-                            var candidate = if (frequency == RepeatFrequency.WEEKDAYS &&
-                                (currentBaseDate.dayOfWeek == DayOfWeek.SATURDAY || currentBaseDate.dayOfWeek == DayOfWeek.SUNDAY)
-                            ) {
-                                tempRule.nextDateAfter(currentBaseDate)
-                            } else {
-                                currentBaseDate
-                            }
-                            while (!candidate.isAfter(endDate) && newSlots.size < 365) {
-                                if (existingKeys.add(candidate to time)) {
-                                    newSlots.add(ReminderSlot(date = candidate, time = time))
-                                }
-                                candidate = tempRule.nextDateAfter(candidate)
-                            }
-                            reminderList.addAll(newSlots)
+                        val safeEndDate = if (endDate != null && !endDate.isBefore(currentBaseDate)) endDate else currentBaseDate
+                        val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }
+                        val newSlots = mutableListOf<ReminderSlot>()
+                        val tempRule = RepeatRule(frequency, currentBaseDate, time, false)
+                        var candidate = if (frequency == RepeatFrequency.WEEKDAYS &&
+                            (currentBaseDate.dayOfWeek == DayOfWeek.SATURDAY || currentBaseDate.dayOfWeek == DayOfWeek.SUNDAY)
+                        ) {
+                            tempRule.nextDateAfter(currentBaseDate)
+                        } else {
+                            currentBaseDate
                         }
+                        while (!candidate.isAfter(safeEndDate) && newSlots.size < 365) {
+                            if (existingKeys.add(candidate to time)) {
+                                newSlots.add(ReminderSlot(date = candidate, time = time))
+                            }
+                            candidate = tempRule.nextDateAfter(candidate)
+                        }
+                        reminderList.addAll(newSlots)
                     }
                 }
                 showRepeatDialog = false
@@ -1447,7 +1475,7 @@ fun RepeatConfigDialog(
     var selectedFrequency by remember { mutableStateOf(RepeatFrequency.DAILY) }
     var endMode by remember { mutableStateOf(RepeatEndMode.COUNT) }
     var countText by remember { mutableStateOf("5") }
-    var endDate by remember { mutableStateOf(baseDate.plusWeeks(1)) }
+    var endDate by remember(baseDate) { mutableStateOf(baseDate.plusWeeks(1)) }
     var showEndDateCalendar by remember { mutableStateOf(false) }
 
     val dateFormatter = remember(strings.locale) {

@@ -842,26 +842,42 @@ fun TaskSwipeRow(
 
                         val isFutureSection = onlyFutureAfter != null
 
-                        val shown = if (isFutureSection) {
-                            // En Futuro: mostrar el infinito más próximo AND el finito (hasta fecha) más próximo
+                       val shown = if (isFutureSection) {
+                            // Infinito más próximo (si existe)
                             val infiniteNext = entries
                                 .filter { it.isInfinite }
                                 .sortedWith(compareBy({ it.date }, { it.time }))
                                 .let { list -> list.firstOrNull { !it.isDone } ?: list.firstOrNull() }
 
-                            val finiteNext = entries
+                            // Finitos (no infinitos) en la sección Futuro ordenados por fecha y hora
+                            val finiteSorted = entries
                                 .filter { !it.isInfinite }
                                 .sortedWith(compareBy({ it.date }, { it.time }))
-                                .let { list -> list.firstOrNull { !it.isDone } ?: list.firstOrNull() }
 
-                            listOfNotNull(infiniteNext, finiteNext)
+                            val finiteToShow = when {
+                                finiteSorted.isEmpty() -> emptyList()
+                                finiteSorted.size == 1 -> listOf(finiteSorted.first())
+                                else -> {
+                                    // Siempre muestra el primero en Futuro (el siguiente si inició hoy,
+                                    // o el inicial si no inicia hoy) y el último (fecha final).
+                                    val first = finiteSorted.first()
+                                    val last = finiteSorted.last()
+                                    if (first.date == last.date && first.time == last.time) {
+                                        listOf(first)
+                                    } else {
+                                        listOf(first, last)
+                                    }
+                                }
+                            }
+
+                            (listOfNotNull(infiniteNext) + finiteToShow)
                                 .sortedWith(compareBy({ it.date }, { it.time }))
                         } else {
                             // En Hoy / día seleccionado: mostrar hasta 5 ordenados (conservando el infinito)
                             entries
                                 .sortedWith(compareBy({ it.date }, { it.time }))
                                 .take(5)
-                        }
+                        } 
 
                         buildAnnotatedString {
                             shown.forEachIndexed { index, entry ->

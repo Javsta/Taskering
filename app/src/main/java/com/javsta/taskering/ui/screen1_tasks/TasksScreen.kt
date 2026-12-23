@@ -1306,39 +1306,70 @@ fun MultiReminderDialog(
     }
 
     if (showRepeatDialog) {
+        val currentMillis = datePickerState.selectedDateMillis ?: System.currentTimeMillis()
+        val currentBaseDate = Instant.ofEpochMilli(currentMillis).atZone(ZoneOffset.UTC).toLocalDate()
+
         RepeatConfigDialog(
+            baseDate = currentBaseDate,
+            firstDayOfWeek = firstDayOfWeek,
             onDismiss = { showRepeatDialog = false },
-            onApplyRepeat = { frequency, isInfinite, eventCount ->
-                val millis = datePickerState.selectedDateMillis ?: System.currentTimeMillis()
-                val baseDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+            onApplyRepeat = { frequency, mode, eventCount, endDate ->
                 val time = LocalTime.of(timePickerState.hour, timePickerState.minute)
 
-                if (isInfinite) {
-                    if (reminderList.none { it.date == baseDate && it.time == time }) {
-                        reminderList.add(ReminderSlot(date = baseDate, time = time))
-                    }
-                    repeatRule = RepeatRule(
-                        frequency = frequency,
-                        baseDate = baseDate,
-                        time = time,
-                        isInfinite = true
-                    )
-                } else {
-                    repeatRule = null
-                    val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }
-                    val newSlots = ArrayList<ReminderSlot>(eventCount)
-                    for (i in 0 until eventCount) {
-                        val nextDate = when (frequency) {
-                            RepeatFrequency.DAILY -> baseDate.plusDays(i.toLong())
-                            RepeatFrequency.WEEKLY -> baseDate.plusWeeks(i.toLong())
-                            RepeatFrequency.MONTHLY -> baseDate.plusMonths(i.toLong())
-                            RepeatFrequency.YEARLY -> baseDate.plusYears(i.toLong())
+                when (mode) {
+                    RepeatEndMode.INFINITE -> {
+                        if (reminderList.none { it.date == currentBaseDate && it.time == time }) {
+                            reminderList.add(ReminderSlot(date = currentBaseDate, time = time))
                         }
-                        if (existingKeys.add(nextDate to time)) {
-                            newSlots.add(ReminderSlot(date = nextDate, time = time))
+                        repeatRule = RepeatRule(
+                            frequency = frequency,
+                            baseDate = currentBaseDate,
+                            time = time,
+                            isInfinite = true
+                        )
+                    }
+                    RepeatEndMode.COUNT -> {
+                        repeatRule = null
+                        val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }
+                        val newSlots = ArrayList<ReminderSlot>(eventCount)
+                        var candidate = if (frequency == RepeatFrequency.WEEKDAYS &&
+                            (currentBaseDate.dayOfWeek == DayOfWeek.SATURDAY || currentBaseDate.dayOfWeek == DayOfWeek.SUNDAY)
+                        ) {
+                            RepeatRule(frequency, currentBaseDate, time, false).nextDateAfter(currentBaseDate)
+                        } else {
+                            currentBaseDate
+                        }
+                        val tempRule = RepeatRule(frequency, currentBaseDate, time, false)
+                        repeat(eventCount) {
+                            if (existingKeys.add(candidate to time)) {
+                                newSlots.add(ReminderSlot(date = candidate, time = time))
+                            }
+                            candidate = tempRule.nextDateAfter(candidate)
+                        }
+                        reminderList.addAll(newSlots)
+                    }
+                    RepeatEndMode.UNTIL_DATE -> {
+                        repeatRule = null
+                        if (endDate != null && !endDate.isBefore(currentBaseDate)) {
+                            val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }
+                            val newSlots = mutableListOf<ReminderSlot>()
+                            val tempRule = RepeatRule(frequency, currentBaseDate, time, false)
+                            var candidate = if (frequency == RepeatFrequency.WEEKDAYS &&
+                                (currentBaseDate.dayOfWeek == DayOfWeek.SATURDAY || currentBaseDate.dayOfWeek == DayOfWeek.SUNDAY)
+                            ) {
+                                tempRule.nextDateAfter(currentBaseDate)
+                            } else {
+                                currentBaseDate
+                            }
+                            while (!candidate.isAfter(endDate) && newSlots.size < 365) {
+                                if (existingKeys.add(candidate to time)) {
+                                    newSlots.add(ReminderSlot(date = candidate, time = time))
+                                }
+                                candidate = tempRule.nextDateAfter(candidate)
+                            }
+                            reminderList.addAll(newSlots)
                         }
                     }
-                    reminderList.addAll(newSlots)
                 }
                 showRepeatDialog = false
             }
@@ -1398,15 +1429,27 @@ fun MultiReminderDialog(
     }
 }
 
+enum class RepeatEndMode {
+    COUNT, UNTIL_DATE, INFINITE
+}
+
 @Composable
 fun RepeatConfigDialog(
+    baseDate: LocalDate,
+    firstDayOfWeek: Int = 0,
     onDismiss: () -> Unit,
-    onApplyRepeat: (RepeatFrequency, Boolean, Int) -> Unit
+    onApplyRepeat: (RepeatFrequency, RepeatEndMode, Int, LocalDate?) -> Unit
 ) {
     val strings = LocalStrings.current
     var selectedFrequency by remember { mutableStateOf(RepeatFrequency.DAILY) }
-    var isInfinite by remember { mutableStateOf(false) }
+    var endMode by remember { mutableStateOf(RepeatEndMode.COUNT) }
     var countText by remember { mutableStateOf("5") }
+    var endDate by remember { mutableStateOf(baseDate.plusWeeks(1)) }
+    var showEndDateCalendar by remember { mutableStateOf(false) }
+
+    val dateFormatter = remember(strings.locale) {
+        DateTimeFormatter.ofPattern("dd MMM yyyy", strings.locale)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1423,6 +1466,7 @@ fun RepeatConfigDialog(
                         RepeatFrequency.WEEKLY -> strings.repeatWeekly
                         RepeatFrequency.MONTHLY -> strings.repeatMonthly
                         RepeatFrequency.YEARLY -> strings.repeatYearly
+                        RepeatFrequency.WEEKDAYS -> strings.repeatWeekdays
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1443,21 +1487,22 @@ fun RepeatConfigDialog(
 
                 Text(strings.repeatModeLabel, style = MaterialTheme.typography.labelLarge)
 
+                // Por número de eventos
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { isInfinite = false }
+                        .clickable { endMode = RepeatEndMode.COUNT }
                 ) {
                     RadioButton(
-                        selected = !isInfinite,
-                        onClick = { isInfinite = false }
+                        selected = endMode == RepeatEndMode.COUNT,
+                        onClick = { endMode = RepeatEndMode.COUNT }
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(strings.repeatByCountOption)
                 }
 
-                if (!isInfinite) {
+                if (endMode == RepeatEndMode.COUNT) {
                     OutlinedTextField(
                         value = countText,
                         onValueChange = { input ->
@@ -1474,15 +1519,48 @@ fun RepeatConfigDialog(
                     )
                 }
 
+                // Hasta una fecha (arriba de Repetir infinitamente)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { isInfinite = true }
+                        .clickable { endMode = RepeatEndMode.UNTIL_DATE }
                 ) {
                     RadioButton(
-                        selected = isInfinite,
-                        onClick = { isInfinite = true }
+                        selected = endMode == RepeatEndMode.UNTIL_DATE,
+                        onClick = { endMode = RepeatEndMode.UNTIL_DATE }
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(strings.repeatUntilDateOption)
+                }
+
+                if (endMode == RepeatEndMode.UNTIL_DATE) {
+                    OutlinedButton(
+                        onClick = { showEndDateCalendar = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, bottom = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(endDate.format(dateFormatter))
+                    }
+                }
+
+                // Repetir infinitamente
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { endMode = RepeatEndMode.INFINITE }
+                ) {
+                    RadioButton(
+                        selected = endMode == RepeatEndMode.INFINITE,
+                        onClick = { endMode = RepeatEndMode.INFINITE }
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(strings.repeatInfiniteOption)
@@ -1493,7 +1571,7 @@ fun RepeatConfigDialog(
             TextButton(
                 onClick = {
                     val count = countText.toIntOrNull()?.coerceIn(1, 365) ?: 1
-                    onApplyRepeat(selectedFrequency, isInfinite, count)
+                    onApplyRepeat(selectedFrequency, endMode, count, if (endMode == RepeatEndMode.UNTIL_DATE) endDate else null)
                 }
             ) { Text(strings.applyButton) }
         },
@@ -1501,4 +1579,154 @@ fun RepeatConfigDialog(
             TextButton(onClick = onDismiss) { Text(strings.cancelButton) }
         }
     )
+
+    if (showEndDateCalendar) {
+        EndDateCalendarDialog(
+            initialDate = endDate,
+            minDate = baseDate,
+            firstDayOfWeek = firstDayOfWeek,
+            onDismiss = { showEndDateCalendar = false },
+            onDateSelected = { picked ->
+                endDate = picked
+                showEndDateCalendar = false
+            }
+        )
+    }
 }
+
+@Composable
+private fun EndDateCalendarDialog(
+    initialDate: LocalDate,
+    minDate: LocalDate,
+    firstDayOfWeek: Int,
+    onDismiss: () -> Unit,
+    onDateSelected: (LocalDate) -> Unit
+) {
+    val strings = LocalStrings.current
+    var currentMonth by remember { mutableStateOf(YearMonth.from(initialDate)) }
+    var tempSelectedDate by remember { mutableStateOf(initialDate) }
+
+    val weekHeaders = remember(strings, firstDayOfWeek) {
+        if (firstDayOfWeek == 1) strings.weekHeadersMonday else strings.weekHeadersSunday
+    }
+    val monthFormatter = remember(strings.locale) {
+        DateTimeFormatter.ofPattern("MMMM yyyy", strings.locale)
+    }
+    val firstDayOffset = remember(currentMonth, firstDayOfWeek) {
+        val dowValue = currentMonth.atDay(1).dayOfWeek.value
+        if (firstDayOfWeek == 1) dowValue - 1 else dowValue % 7
+    }
+    val daysInMonth = remember(currentMonth) {
+        (1..currentMonth.lengthOfMonth()).map { currentMonth.atDay(it) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { currentMonth = currentMonth.minusMonths(1) }) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronLeft,
+                        contentDescription = if (strings.isEnglish) "Previous month" else "Mes anterior"
+                    )
+                }
+                Text(
+                    text = currentMonth.format(monthFormatter).replaceFirstChar { it.uppercase() },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(onClick = { currentMonth = currentMonth.plusMonths(1) }) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = if (strings.isEnglish) "Next month" else "Mes siguiente"
+                    )
+                }
+            }
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    weekHeaders.forEachIndexed { index, dayName ->
+                        val isSundayHeader = if (firstDayOfWeek == 1) index == 6 else index == 0
+                        Text(
+                            text = dayName,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSundayHeader) Color(0xFFD32F2F) else MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+
+                val totalCells = firstDayOffset + daysInMonth.size
+                val rowCount = (totalCells + 6) / 7
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (row in 0 until rowCount) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            for (col in 0 until 7) {
+                                val dayIndex = row * 7 + col - firstDayOffset
+                                if (dayIndex < 0 || dayIndex >= daysInMonth.size) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                    )
+                                } else {
+                                    val date = daysInMonth[dayIndex]
+                                    val isSelected = date == tempSelectedDate
+                                    val isDisabled = date.isBefore(minDate)
+                                    val isSunday = date.dayOfWeek == DayOfWeek.SUNDAY
+
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .padding(2.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isSelected) MaterialTheme.colorScheme.primary
+                                                else Color.Transparent
+                                            )
+                                            .clickable(enabled = !isDisabled) {
+                                                tempSelectedDate = date
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = date.dayOfMonth.toString(),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = when {
+                                                isSelected -> Color.White
+                                                isDisabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                                                isSunday -> Color(0xFFD32F2F)
+                                                else -> MaterialTheme.colorScheme.onSurface
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onDateSelected(tempSelectedDate) }) {
+                Text(strings.acceptButton)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancelButton)
+            }
+        }
+    )
+}
+

@@ -802,9 +802,16 @@ fun TaskSwipeRow(
 
                         if (rule != null) {
                             val targetDate = when {
-                                displayDate != null -> if (rule.matchesDate(displayDate) || task.completedDates.contains(displayDate)) displayDate else null
+                                displayDate != null -> {
+                                    if (rule.matchesDate(displayDate) || task.completedDates.contains(displayDate)) {
+                                        displayDate
+                                    } else null
+                                }
                                 onlyFutureAfter != null -> rule.nextDateAfter(onlyFutureAfter)
-                                else -> if (!rule.baseDate.isBefore(LocalDate.now())) rule.baseDate else rule.nextDateAfter(LocalDate.now().minusDays(1))
+                                else -> {
+                                    if (!rule.baseDate.isBefore(LocalDate.now())) rule.baseDate
+                                    else rule.nextDateAfter(LocalDate.now().minusDays(1))
+                                }
                             }
                             if (targetDate != null) {
                                 entries.add(
@@ -833,19 +840,36 @@ fun TaskSwipeRow(
                             }
                         }
 
-                        val sortedEntries = entries.sortedWith(compareBy({ it.date }, { it.time }))
                         val isFutureSection = onlyFutureAfter != null
 
-                        // En Futuro solo mostramos el más próximo (priorizando no completados)
                         val shown = if (isFutureSection) {
-                            listOfNotNull(sortedEntries.firstOrNull { !it.isDone } ?: sortedEntries.firstOrNull())
+                            // En Futuro: mostrar el infinito más próximo AND el finito (hasta fecha) más próximo
+                            val infiniteNext = entries
+                                .filter { it.isInfinite }
+                                .sortedWith(compareBy({ it.date }, { it.time }))
+                                .let { list -> list.firstOrNull { !it.isDone } ?: list.firstOrNull() }
+
+                            val finiteNext = entries
+                                .filter { !it.isInfinite }
+                                .sortedWith(compareBy({ it.date }, { it.time }))
+                                .let { list -> list.firstOrNull { !it.isDone } ?: list.firstOrNull() }
+
+                            listOfNotNull(infiniteNext, finiteNext)
+                                .sortedWith(compareBy({ it.date }, { it.time }))
                         } else {
-                            sortedEntries.take(5)
+                            // En Hoy / día seleccionado: mostrar hasta 5 ordenados (conservando el infinito)
+                            entries
+                                .sortedWith(compareBy({ it.date }, { it.time }))
+                                .take(5)
                         }
 
                         buildAnnotatedString {
                             shown.forEachIndexed { index, entry ->
-                                if (index > 0) append(" | ")
+                                if (index > 0) {
+                                    withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
+                                        append(" | ")
+                                    }
+                                }
 
                                 if (entry.isInfinite) {
                                     withStyle(
@@ -868,7 +892,8 @@ fun TaskSwipeRow(
                                     withStyle(
                                         SpanStyle(
                                             textDecoration = TextDecoration.LineThrough,
-                                            color = doneSlotColor
+                                            color = doneSlotColor,
+                                            fontWeight = FontWeight.Medium
                                         )
                                     ) {
                                         append(label)
@@ -877,16 +902,16 @@ fun TaskSwipeRow(
                                     withStyle(
                                         SpanStyle(
                                             color = Color.Black,
-                                            fontWeight = if (isFutureSection) FontWeight.Medium else FontWeight.Normal
+                                            fontWeight = FontWeight.Medium
                                         )
                                     ) {
                                         append(label)
                                     }
                                 }
                             }
-                            if (!isFutureSection && sortedEntries.size > 5) {
-                                withStyle(SpanStyle(color = Color.Black)) {
-                                    append(" (+${sortedEntries.size - 5})")
+                            if (!isFutureSection && entries.size > 5) {
+                                withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
+                                    append(" (+${entries.size - 5})")
                                 }
                             }
                         }
@@ -898,6 +923,7 @@ fun TaskSwipeRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+
                 }
                 if (task.isImportant) {
                     Spacer(modifier = Modifier.width(8.dp))

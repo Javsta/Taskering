@@ -898,7 +898,7 @@ fun TaskSwipeRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    
+                }
                 if (task.isImportant) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(

@@ -33,6 +33,13 @@
             android:taskAffinity=""
             android:noHistory="true"
             android:launchMode="singleTop" />
+        <activity
+          android:name=".alarm.AlarmActivity"
+          android:exported="false"
+          android:launchMode="singleTop"
+          android:showWhenLocked="true"
+          android:turnScreenOn="true"
+          android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <receiver
             android:name=".alarm.AlarmReceiver"

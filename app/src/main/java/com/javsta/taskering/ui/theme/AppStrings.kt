@@ -22,6 +22,9 @@ data class AppStrings(
     val newTaskTitle: String,
     val editTaskTitle: String,
     val taskNameLabel: String,
+    val reminderTypeLabel: String,
+    val reminderTypeNotification: String,
+    val reminderTypeAlarm: String,
     val nextButton: String,
     val backButton: String,
     val cancelButton: String,
@@ -65,11 +68,15 @@ data class AppStrings(
     val sundayLabel: String,
     val mondayLabel: String,
     val themesColorTitle: String,
+    val dynamicColorLabel: String,
     val selectedThemeDesc: String,
     val notificationsTitle: String,
     val defaultNotificationSound: String,
     val notificationSoundButton: (String) -> String,
     val notificationPickerTitle: String,
+    val alarmSoundTitle: String,
+    val defaultAlarmSound: String,
+    val alarmSoundPickerTitle: String,
     val snoozeTitle: String,
     val snoozeDialogTitle: String,
     val snoozeButton: (String) -> String,
@@ -99,15 +106,7 @@ data class AppStrings(
     // Errores de validación
     val pastDateError: String,
     val pastTimeError: String,
-    val configureTimeFirstError: String,
-    //Tema dinamico
-    val dynamicColorLabel: String,
-    val reminderTypeLabel: String,
-    val reminderTypeNotification: String,
-    val reminderTypeAlarm: String,
-    val alarmSoundTitle: String,
-    val defaultAlarmSound: String,
-    val alarmSoundPickerTitle: String
+    val configureTimeFirstError: String
 )
 
 val SpanishStrings = AppStrings(
@@ -126,6 +125,9 @@ val SpanishStrings = AppStrings(
     newTaskTitle = "Nueva tarea",
     editTaskTitle = "Editar tarea",
     taskNameLabel = "Nombre de la tarea",
+    reminderTypeLabel = "Tipo de recordatorio",
+    reminderTypeNotification = "Tipo notificación",
+    reminderTypeAlarm = "Tipo alarma",
     nextButton = "Siguiente",
     backButton = "Atrás",
     cancelButton = "Cancelar",
@@ -167,11 +169,15 @@ val SpanishStrings = AppStrings(
     sundayLabel = "Domingo",
     mondayLabel = "Lunes",
     themesColorTitle = "Temas",
+    dynamicColorLabel = "Color dinámico",
     selectedThemeDesc = "Tema seleccionado",
     notificationsTitle = "Sonido de notificación",
     defaultNotificationSound = "Notificación por defecto",
     notificationSoundButton = { name -> "Sonido de notificación: $name" },
     notificationPickerTitle = "Sonido de notificación",
+    alarmSoundTitle = "Sonido de alarma",
+    defaultAlarmSound = "Alarma por defecto",
+    alarmSoundPickerTitle = "Sonido de alarma",
     snoozeTitle = "Posponer recordatorio",
     snoozeDialogTitle = "Posponer recordatorio",
     snoozeButton = { label -> "Posponer: $label" },
@@ -199,15 +205,7 @@ val SpanishStrings = AppStrings(
     closeAction = "Cerrar",
     pastDateError = "No pueden configurarse fechas pasadas",
     pastTimeError = "No pueden configurarse horas pasadas",
-    configureTimeFirstError = "Configure una hora",
-    //Tema dinamico
-    dynamicColorLabel = "Color dinámico",
-    reminderTypeLabel = "Tipo de recordatorio",
-    reminderTypeNotification = "Tipo notificación",
-    reminderTypeAlarm = "Tipo alarma",
-    alarmSoundTitle = "Sonido de alarma",
-    defaultAlarmSound = "Alarma por defecto",
-    alarmSoundPickerTitle = "Sonido de alarma"
+    configureTimeFirstError = "Configure una hora"
 )
 
 val EnglishStrings = AppStrings(
@@ -226,6 +224,9 @@ val EnglishStrings = AppStrings(
     newTaskTitle = "New task",
     editTaskTitle = "Edit task",
     taskNameLabel = "Task name",
+    reminderTypeLabel = "Reminder type",
+    reminderTypeNotification = "Notification type",
+    reminderTypeAlarm = "Alarm type",
     nextButton = "Next",
     backButton = "Back",
     cancelButton = "Cancel",
@@ -267,11 +268,15 @@ val EnglishStrings = AppStrings(
     sundayLabel = "Sunday",
     mondayLabel = "Monday",
     themesColorTitle = "Themes",
+    dynamicColorLabel = "Dynamic color",
     selectedThemeDesc = "Selected theme",
     notificationsTitle = "Notification sound",
     defaultNotificationSound = "Default notification",
     notificationSoundButton = { name -> "Notification sound: $name" },
     notificationPickerTitle = "Notification sound",
+    alarmSoundTitle = "Alarm sound",
+    defaultAlarmSound = "Default alarm",
+    alarmSoundPickerTitle = "Alarm sound",
     snoozeTitle = "Snooze reminder",
     snoozeDialogTitle = "Snooze reminder",
     snoozeButton = { label -> "Snooze: $label" },
@@ -299,15 +304,7 @@ val EnglishStrings = AppStrings(
     closeAction = "Close",
     pastDateError = "Past dates cannot be set",
     pastTimeError = "Past times cannot be set",
-    configureTimeFirstError = "Please set a time first",
-    //Tema dinamico
-    dynamicColorLabel = "Dynamic color",
-    reminderTypeLabel = "Reminder type",
-    reminderTypeNotification = "Notification type",
-    reminderTypeAlarm = "Alarm type",
-    alarmSoundTitle = "Alarm sound",
-    defaultAlarmSound = "Default alarm",
-    alarmSoundPickerTitle = "Alarm sound"
+    configureTimeFirstError = "Please set a time first"
 )
 
 val LocalStrings = staticCompositionLocalOf { SpanishStrings }

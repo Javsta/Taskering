@@ -24,6 +24,7 @@ import com.javsta.taskering.ui.screen3_config.SettingsScreen
 import com.javsta.taskering.ui.theme.LocalStrings
 
 private const val KEY_SOUND_URI = "notification_sound_uri"
+private const val KEY_ALARM_SOUND_URI = "alarm_sound_uri"
 private const val UI_PREFS_NAME = "taskering_ui_prefs"
 
 sealed class BottomNavItem(val route: String, val icon: ImageVector) {
@@ -61,6 +62,9 @@ fun MainAppScaffold(
 
     var selectedSoundUri by remember {
         mutableStateOf(prefs.getString(KEY_SOUND_URI, null))
+    }
+    var selectedAlarmSoundUri by remember {
+        mutableStateOf(prefs.getString(KEY_ALARM_SOUND_URI, null))
     }
     var snoozeMinutes by remember {
         mutableIntStateOf(
@@ -178,6 +182,11 @@ fun MainAppScaffold(
                     onSoundSelected = { uri ->
                         selectedSoundUri = uri
                         prefs.edit().putString(KEY_SOUND_URI, uri).apply()
+                    },
+                    selectedAlarmSoundUri = selectedAlarmSoundUri,
+                    onAlarmSoundSelected = { uri ->
+                        selectedAlarmSoundUri = uri
+                        prefs.edit().putString(KEY_ALARM_SOUND_URI, uri).apply()
                     },
                     selectedSnoozeMinutes = snoozeMinutes,
                     snoozeShowSheet = snoozeShowSheet,

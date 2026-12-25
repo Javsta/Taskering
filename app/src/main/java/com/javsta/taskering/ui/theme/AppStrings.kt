@@ -101,7 +101,13 @@ data class AppStrings(
     val pastTimeError: String,
     val configureTimeFirstError: String,
     //Tema dinamico
-    val dynamicColorLabel: String
+    val dynamicColorLabel: String,
+    val reminderTypeLabel: String,
+    val reminderTypeNotification: String,
+    val reminderTypeAlarm: String,
+    val alarmSoundTitle: String,
+    val defaultAlarmSound: String,
+    val alarmSoundPickerTitle: String
 )
 
 val SpanishStrings = AppStrings(
@@ -195,7 +201,13 @@ val SpanishStrings = AppStrings(
     pastTimeError = "No pueden configurarse horas pasadas",
     configureTimeFirstError = "Configure una hora",
     //Tema dinamico
-    dynamicColorLabel = "Color dinámico"
+    dynamicColorLabel = "Color dinámico",
+    reminderTypeLabel = "Tipo de recordatorio",
+    reminderTypeNotification = "Tipo notificación",
+    reminderTypeAlarm = "Tipo alarma",
+    alarmSoundTitle = "Sonido de alarma",
+    defaultAlarmSound = "Alarma por defecto",
+    alarmSoundPickerTitle = "Sonido de alarma"
 )
 
 val EnglishStrings = AppStrings(
@@ -289,7 +301,13 @@ val EnglishStrings = AppStrings(
     pastTimeError = "Past times cannot be set",
     configureTimeFirstError = "Please set a time first",
     //Tema dinamico
-    dynamicColorLabel = "Dynamic color"
+    dynamicColorLabel = "Dynamic color",
+    reminderTypeLabel = "Reminder type",
+    reminderTypeNotification = "Notification type",
+    reminderTypeAlarm = "Alarm type",
+    alarmSoundTitle = "Alarm sound",
+    defaultAlarmSound = "Default alarm",
+    alarmSoundPickerTitle = "Alarm sound"
 )
 
 val LocalStrings = staticCompositionLocalOf { SpanishStrings }

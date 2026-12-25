@@ -39,6 +39,7 @@ import com.javsta.taskering.ui.screen2_cal.fetchAvailableCalendars
 import com.javsta.taskering.ui.theme.LocalStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.animation.AnimatedVisibility
 
 private fun Modifier.verticalScrollbar(
     scrollState: ScrollState,
@@ -78,6 +79,8 @@ private fun Modifier.verticalScrollbar(
 fun SettingsScreen(
     selectedTheme: Int,
     onThemeSelected: (Int) -> Unit,
+    useDynamicColor: Boolean,                 // <-- Nuevo
+    onDynamicColorChange: (Boolean) -> Unit,  // <-- Nuevo
     selectedFirstDayOfWeek: Int,
     onFirstDayOfWeekSelected: (Int) -> Unit,
     selectedLanguage: Int,
@@ -205,45 +208,70 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Sección Temas: 10 cuadros en 2 filas x 5 columnas
+       // Sección Temas: interruptor de Color dinámico + 10 cuadros en 2 filas x 5 columnas
         Text(strings.themesColorTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            accentColors.chunked(5).forEachIndexed { rowIndex, rowColors ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    rowColors.forEachIndexed { colIndex, color ->
-                        val globalIndex = rowIndex * 5 + colIndex
-                        val isSelected = selectedAccentIndex == globalIndex
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1.1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(color)
-                                .border(
-                                    width = if (isSelected) 3.dp else 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onBackground else Color.Transparent,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .clickable { onAccentSelected(globalIndex) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = strings.selectedThemeDesc,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable { onDynamicColorChange(!useDynamicColor) }
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = strings.dynamicColorLabel,
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Switch(
+                checked = useDynamicColor,
+                onCheckedChange = onDynamicColorChange
+            )
+        }
+
+        AnimatedVisibility(visible = !useDynamicColor) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                accentColors.chunked(5).forEachIndexed { rowIndex, rowColors ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowColors.forEachIndexed { colIndex, color ->
+                            val globalIndex = rowIndex * 5 + colIndex
+                            val isSelected = selectedAccentIndex == globalIndex
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1.1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(color)
+                                    .border(
+                                        width = if (isSelected) 3.dp else 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onBackground else Color.Transparent,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { onAccentSelected(globalIndex) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = strings.selectedThemeDesc,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        }
+        } 
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 

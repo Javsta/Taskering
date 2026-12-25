@@ -397,6 +397,7 @@ object TaskRepository {
                     put("title", task.title)
                     put("isCompleted", task.isCompleted)
                     put("isImportant", task.isImportant)
+                    put("isAlarm", task.isAlarm)
                     put("completedDate", task.completedDate?.toString() ?: "")
                     val completedDatesArr = JSONArray()
                     for (d in task.completedDates) {
@@ -483,6 +484,7 @@ object TaskRepository {
                         reminders = slots,
                         isCompleted = obj.optBoolean("isCompleted", false),
                         isImportant = obj.optBoolean("isImportant", false),
+                        isAlarm = obj.optBoolean("isAlarm", false),
                         completedDate = if (completedDateStr.isNotEmpty()) LocalDate.parse(completedDateStr) else null,
                         completedDates = completedDatesSet,
                         repeatRule = repeatRule

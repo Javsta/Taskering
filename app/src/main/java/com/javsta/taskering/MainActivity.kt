@@ -15,6 +15,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
@@ -39,10 +41,13 @@ class MainActivity : ComponentActivity() {
             requestPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
+        val uiPrefs = getSharedPreferences("taskering_ui_prefs", Context.MODE_PRIVATE)
+
         setContent {
-            var themeMode by remember { mutableIntStateOf(0) }
-            var languageMode by remember { mutableIntStateOf(0) }
-            var selectedAccentIndex by remember { mutableIntStateOf(0) }
+            var themeMode by remember { mutableIntStateOf(uiPrefs.getInt("theme_mode", 0)) }
+            var useDynamicColor by remember { mutableStateOf(uiPrefs.getBoolean("use_dynamic_color", false)) }
+            var languageMode by remember { mutableIntStateOf(uiPrefs.getInt("language_mode", 0)) }
+            var selectedAccentIndex by remember { mutableIntStateOf(uiPrefs.getInt("accent_index", 0)) }
 
             val activeStrings = remember(languageMode) {
                 when (languageMode) {
@@ -89,36 +94,56 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            val colorScheme = if (darkTheme) {
-                darkColorScheme(
-                    primary = activeAccent,
-                    onPrimary = Color.White,
-                    primaryContainer = activeAccent.copy(alpha = 0.28f),
-                    onPrimaryContainer = Color.White,
-                    secondary = activeAccent,
-                    secondaryContainer = activeAccent.copy(alpha = 0.22f)
-                )
-            } else {
-                lightColorScheme(
-                    primary = activeAccent,
-                    onPrimary = Color.White,
-                    primaryContainer = activeAccent.copy(alpha = 0.16f),
-                    onPrimaryContainer = activeAccent,
-                    secondary = activeAccent,
-                    secondaryContainer = activeAccent.copy(alpha = 0.14f)
-                )
+            val colorScheme = when {
+                useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                    if (darkTheme) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
+                }
+                darkTheme -> {
+                    darkColorScheme(
+                        primary = activeAccent,
+                        onPrimary = Color.White,
+                        primaryContainer = activeAccent.copy(alpha = 0.28f),
+                        onPrimaryContainer = Color.White,
+                        secondary = activeAccent,
+                        secondaryContainer = activeAccent.copy(alpha = 0.22f)
+                    )
+                }
+                else -> {
+                    lightColorScheme(
+                        primary = activeAccent,
+                        onPrimary = Color.White,
+                        primaryContainer = activeAccent.copy(alpha = 0.16f),
+                        onPrimaryContainer = activeAccent,
+                        secondary = activeAccent,
+                        secondaryContainer = activeAccent.copy(alpha = 0.14f)
+                    )
+                }
             }
 
             CompositionLocalProvider(LocalStrings provides activeStrings) {
                 MaterialTheme(colorScheme = colorScheme) {
                     MainAppScaffold(
                         themeMode = themeMode,
-                        onThemeChange = { themeMode = it },
+                        onThemeChange = {
+                            themeMode = it
+                            uiPrefs.edit().putInt("theme_mode", it).apply()
+                        },
+                        useDynamicColor = useDynamicColor,
+                        onDynamicColorChange = {
+                            useDynamicColor = it
+                            uiPrefs.edit().putBoolean("use_dynamic_color", it).apply()
+                        },
                         languageMode = languageMode,
-                        onLanguageChange = { languageMode = it },
+                        onLanguageChange = {
+                            languageMode = it
+                            uiPrefs.edit().putInt("language_mode", it).apply()
+                        },
                         accentColors = accentColors,
                         selectedAccentIndex = selectedAccentIndex,
-                        onAccentSelected = { selectedAccentIndex = it },
+                        onAccentSelected = {
+                            selectedAccentIndex = it
+                            uiPrefs.edit().putInt("accent_index", it).apply()
+                        },
                         editTaskIdFromNotification = pendingEditTaskId,
                         onEditTaskHandled = { pendingEditTaskId = null }
                     )

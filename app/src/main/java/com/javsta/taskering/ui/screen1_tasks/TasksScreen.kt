@@ -358,8 +358,8 @@ fun TasksScreen(
             initialStep = 1,
             firstDayOfWeek = firstDayOfWeek,
             onDismiss = { showAddDialog = false },
-            onConfirm = { title, slots, repeatRule ->
-                val newTask = Task(title = title, reminders = slots, repeatRule = repeatRule)
+            onConfirm = { title, slots, repeatRule, isAlarm ->
+                val newTask = Task(title = title, reminders = slots, repeatRule = repeatRule, isAlarm = isAlarm)
                 TaskRepository.addTask(context, newTask)
                 AlarmScheduler.scheduleTaskAlarms(context, newTask, soundUriString, strings.isEnglish)
                 showAddDialog = false
@@ -374,7 +374,7 @@ fun TasksScreen(
             initialStep = editingInitialStep,
             firstDayOfWeek = firstDayOfWeek,
             onDismiss = { editingTask = null },
-            onConfirm = { title, slots, repeatRule ->
+            onConfirm = { title, slots, repeatRule, isAlarm ->
                 AlarmScheduler.cancelTaskAlarms(context, taskToEdit)
 
                 val currentDay = LocalDate.now()
@@ -394,6 +394,7 @@ fun TasksScreen(
                     title = title,
                     reminders = slots,
                     repeatRule = repeatRule,
+                    isAlarm = isAlarm,
                     completedDates = updatedCompletedDates
                 )
                 TaskRepository.updateTask(context, updated)
@@ -587,7 +588,6 @@ fun TaskSwipeRow(
     val scope = rememberCoroutineScope()
 
     val pageBgColor = MaterialTheme.colorScheme.background
-    val primaryColor = MaterialTheme.colorScheme.primary
     val importantRed = Color(0xFFE53935)
     val deleteRed = Color(0xFFD32F2F)
     val editBlue = Color(0xFF1976D2)
@@ -773,8 +773,8 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (isCompletedForRow) TextDecoration.LineThrough else TextDecoration.None
                     )
-                    
-                val summaryText = remember(
+
+                    val summaryText = remember(
                         task.reminders,
                         task.repeatRule,
                         task.completedDates,
@@ -842,14 +842,12 @@ fun TaskSwipeRow(
 
                         val isFutureSection = onlyFutureAfter != null
 
-                       val shown = if (isFutureSection) {
-                            // Infinito más próximo (si existe)
+                        val shown = if (isFutureSection) {
                             val infiniteNext = entries
                                 .filter { it.isInfinite }
                                 .sortedWith(compareBy({ it.date }, { it.time }))
                                 .let { list -> list.firstOrNull { !it.isDone } ?: list.firstOrNull() }
 
-                            // Finitos (no infinitos) en la sección Futuro ordenados por fecha y hora
                             val finiteSorted = entries
                                 .filter { !it.isInfinite }
                                 .sortedWith(compareBy({ it.date }, { it.time }))
@@ -858,8 +856,6 @@ fun TaskSwipeRow(
                                 finiteSorted.isEmpty() -> emptyList()
                                 finiteSorted.size == 1 -> listOf(finiteSorted.first())
                                 else -> {
-                                    // Siempre muestra el primero en Futuro (el siguiente si inició hoy,
-                                    // o el inicial si no inicia hoy) y el último (fecha final).
                                     val first = finiteSorted.first()
                                     val last = finiteSorted.last()
                                     if (first.date == last.date && first.time == last.time) {
@@ -873,11 +869,10 @@ fun TaskSwipeRow(
                             (listOfNotNull(infiniteNext) + finiteToShow)
                                 .sortedWith(compareBy({ it.date }, { it.time }))
                         } else {
-                            // En Hoy / día seleccionado: mostrar hasta 5 ordenados (conservando el infinito)
                             entries
                                 .sortedWith(compareBy({ it.date }, { it.time }))
                                 .take(5)
-                        } 
+                        }
 
                         buildAnnotatedString {
                             shown.forEachIndexed { index, entry ->
@@ -939,7 +934,6 @@ fun TaskSwipeRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-
                 }
                 if (task.isImportant) {
                     Spacer(modifier = Modifier.width(8.dp))
@@ -963,7 +957,7 @@ fun MultiReminderDialog(
     initialStep: Int = 1,
     firstDayOfWeek: Int = 0,
     onDismiss: () -> Unit,
-    onConfirm: (String, List<ReminderSlot>, RepeatRule?) -> Unit
+    onConfirm: (String, List<ReminderSlot>, RepeatRule?, Boolean) -> Unit
 ) {
     val strings = LocalStrings.current
     val focusRequester = remember { FocusRequester() }
@@ -974,6 +968,7 @@ fun MultiReminderDialog(
     var showRepeatDialog by remember { mutableStateOf(false) }
     var validationErrorMessage by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf(initialTask?.title ?: "") }
+    var isAlarm by remember { mutableStateOf(initialTask?.isAlarm ?: false) }
     var repeatRule by remember { mutableStateOf(initialTask?.repeatRule) }
     var editingSlotId by remember { mutableStateOf<Int?>(null) }
     val reminderList = remember {
@@ -1027,15 +1022,54 @@ fun MultiReminderDialog(
                 onDismissRequest = onDismiss,
                 title = { Text(if (initialTask == null) strings.newTaskTitle else strings.editTaskTitle) },
                 text = {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text(strings.taskNameLabel) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            label = { Text(strings.taskNameLabel) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = strings.reminderTypeLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { isAlarm = false }
+                                .padding(vertical = 2.dp)
+                        ) {
+                            RadioButton(
+                                selected = !isAlarm,
+                                onClick = { isAlarm = false }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.reminderTypeNotification)
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { isAlarm = true }
+                                .padding(vertical = 2.dp)
+                        ) {
+                            RadioButton(
+                                selected = isAlarm,
+                                onClick = { isAlarm = true }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.reminderTypeAlarm)
+                        }
+                    }
                 },
                 confirmButton = {
                     TextButton(
@@ -1365,7 +1399,7 @@ fun MultiReminderDialog(
                                 }
                             }
                             if (title.isNotBlank() && finalSlots.isNotEmpty()) {
-                                onConfirm(title, finalSlots, repeatRule)
+                                onConfirm(title, finalSlots, repeatRule, isAlarm)
                             }
                         }
                     ) { Text(strings.saveButton) }
@@ -1380,7 +1414,7 @@ fun MultiReminderDialog(
         }
     }
 
-   if (showRepeatDialog) {
+    if (showRepeatDialog) {
         val currentMillis = datePickerState.selectedDateMillis ?: System.currentTimeMillis()
         val currentBaseDate = Instant.ofEpochMilli(currentMillis).atZone(ZoneOffset.UTC).toLocalDate()
 
@@ -1446,7 +1480,7 @@ fun MultiReminderDialog(
                 showRepeatDialog = false
             }
         )
-    } 
+    }
 
     validationErrorMessage?.let { message ->
         AlertDialog(

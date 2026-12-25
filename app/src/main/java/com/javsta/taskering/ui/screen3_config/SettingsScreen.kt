@@ -90,6 +90,8 @@ fun SettingsScreen(
     onAccentSelected: (Int) -> Unit,
     selectedSoundUri: String?,
     onSoundSelected: (String?) -> Unit,
+    selectedAlarmSoundUri: String?,
+    onAlarmSoundSelected: (String?) -> Unit,
     selectedSnoozeMinutes: Int,
     snoozeShowSheet: Boolean,
     onSnoozeConfigChanged: (Int, Boolean) -> Unit,
@@ -159,6 +161,32 @@ fun SettingsScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             val uri: Uri? = result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
             onSoundSelected(uri?.toString())
+        }
+    }
+
+    val defaultAlarmUri = remember {
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+    }
+
+    var alarmSoundName by remember(strings) { mutableStateOf(strings.defaultAlarmSound) }
+    LaunchedEffect(selectedAlarmSoundUri, strings) {
+        alarmSoundName = withContext(Dispatchers.IO) {
+            val activeUri = if (!selectedAlarmSoundUri.isNullOrEmpty()) Uri.parse(selectedAlarmSoundUri) else defaultAlarmUri
+            if (activeUri != null) {
+                RingtoneManager.getRingtone(context, activeUri)?.getTitle(context) ?: strings.defaultAlarmSound
+            } else {
+                strings.defaultAlarmSound
+            }
+        }
+    }
+
+    val alarmRingtoneLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val uri: Uri? = result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            onAlarmSoundSelected(uri?.toString())
         }
     }
 
@@ -292,6 +320,27 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(soundName)
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Sonido de alarma
+        Text(strings.alarmSoundTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = {
+                val currentUri = if (!selectedAlarmSoundUri.isNullOrEmpty()) Uri.parse(selectedAlarmSoundUri) else defaultAlarmUri
+                val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, strings.alarmSoundPickerTitle)
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, currentUri)
+                    putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultAlarmUri)
+                }
+                alarmRingtoneLauncher.launch(intent)
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(alarmSoundName)
         }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))

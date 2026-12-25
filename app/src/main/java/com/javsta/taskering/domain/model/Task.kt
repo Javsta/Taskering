@@ -96,6 +96,7 @@ data class Task(
     val reminders: List<ReminderSlot>,
     val isCompleted: Boolean = false,
     val isImportant: Boolean = false,
+    val isAlarm: Boolean = false,
     val completedDate: LocalDate? = null,
     val completedDates: Set<LocalDate> = emptySet(),
     val repeatRule: RepeatRule? = null

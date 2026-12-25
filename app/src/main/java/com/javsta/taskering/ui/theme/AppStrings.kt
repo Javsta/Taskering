@@ -101,9 +101,7 @@ data class AppStrings(
     val pastTimeError: String,
     val configureTimeFirstError: String,
     //Tema dinamico
-    val themesColorTitle: String,
-    val dynamicColorLabel: String,
-    val selectedThemeDesc: String
+    val dynamicColorLabel: String
 )
 
 val SpanishStrings = AppStrings(
@@ -196,10 +194,8 @@ val SpanishStrings = AppStrings(
     pastDateError = "No pueden configurarse fechas pasadas",
     pastTimeError = "No pueden configurarse horas pasadas",
     configureTimeFirstError = "Configure una hora",
-    //Tema dinámico 
-    themesColorTitle = "Temas",
-    dynamicColorLabel = "Color dinámico",
-    selectedThemeDesc = "Tema seleccionado"
+    //Tema dinamico
+    dynamicColorLabel = "Color dinámico"
 )
 
 val EnglishStrings = AppStrings(
@@ -293,9 +289,7 @@ val EnglishStrings = AppStrings(
     pastTimeError = "Past times cannot be set",
     configureTimeFirstError = "Please set a time first",
     //Tema dinamico
-    themesColorTitle = "Themes",
-    dynamicColorLabel = "Dynamic color", 
-    selectedThemeDesc = "Selected theme"
+    dynamicColorLabel = "Dynamic color"
 )
 
 val LocalStrings = staticCompositionLocalOf { SpanishStrings }

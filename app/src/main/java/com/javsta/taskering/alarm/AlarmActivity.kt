@@ -269,11 +269,11 @@ private fun AlarmPopupContent(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
-                        onClick = onComplete,
+                    FilledTonalButton(
+                        onClick = onSnooze,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(completeText)
+                        Text(snoozeText)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -285,11 +285,11 @@ private fun AlarmPopupContent(
                         ) {
                             Text(editText)
                         }
-                        FilledTonalButton(
-                            onClick = onSnooze,
+                        Button(
+                            onClick = onComplete,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(snoozeText)
+                            Text(completeText)
                         }
                     }
                 }

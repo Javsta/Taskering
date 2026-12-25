@@ -1,4 +1,3 @@
-Kotlin
 package com.javsta.taskering.alarm
 
 import android.app.AlarmManager

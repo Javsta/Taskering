@@ -41,7 +41,9 @@ class AlarmReceiver : BroadcastReceiver() {
             )
         }
 
-        // Si es Tipo Alarma, abrimos la ventana flotante con contorno transparente y sonido de alarma
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        // Si es Tipo Alarma, usamos fullScreenIntent para que Android la abra y suene en segundo plano / pantalla bloqueada
         if (isAlarm) {
             val alarmIntent = Intent(context, AlarmActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -53,7 +55,40 @@ class AlarmReceiver : BroadcastReceiver() {
                 putExtra("SOUND_URI", soundUri)
                 putExtra("IS_ENGLISH", isEnglish)
             }
-            context.startActivity(alarmIntent)
+            val fullScreenPendingIntent = PendingIntent.getActivity(
+                context,
+                alarmId + 300000,
+                alarmIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val alarmChannelId = "taskering_fullscreen_alarms_v1"
+            if (notificationManager.getNotificationChannel(alarmChannelId) == null) {
+                val alarmChannel = NotificationChannel(
+                    alarmChannelId,
+                    channelName,
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = channelDesc
+                    // El sonido lo reproduce AlarmActivity en bucle
+                    setSound(null, null)
+                    enableVibration(true)
+                }
+                notificationManager.createNotificationChannel(alarmChannel)
+            }
+
+            val alarmNotification = NotificationCompat.Builder(context, alarmChannelId)
+                .setSmallIcon(R.drawable.ic_notification_taskering)
+                .setContentTitle("Taskering")
+                .setContentText(title)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setFullScreenIntent(fullScreenPendingIntent, true)
+                .setContentIntent(fullScreenPendingIntent)
+                .setAutoCancel(true)
+                .build()
+
+            notificationManager.notify(alarmId, alarmNotification)
             return
         }
 
@@ -150,7 +185,6 @@ class AlarmReceiver : BroadcastReceiver() {
         } else {
             "taskering_alarms_${soundUri.hashCode()}"
         }
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         if (notificationManager.getNotificationChannel(channelId) == null) {
             val audioAttributes = AudioAttributes.Builder()

@@ -6,6 +6,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +40,6 @@ import com.javsta.taskering.ui.screen2_cal.fetchAvailableCalendars
 import com.javsta.taskering.ui.theme.LocalStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.animation.AnimatedVisibility
 
 private fun Modifier.verticalScrollbar(
     scrollState: ScrollState,
@@ -79,8 +79,8 @@ private fun Modifier.verticalScrollbar(
 fun SettingsScreen(
     selectedTheme: Int,
     onThemeSelected: (Int) -> Unit,
-    useDynamicColor: Boolean,                 // <-- Nuevo
-    onDynamicColorChange: (Boolean) -> Unit,  // <-- Nuevo
+    useDynamicColor: Boolean,
+    onDynamicColorChange: (Boolean) -> Unit,
     selectedFirstDayOfWeek: Int,
     onFirstDayOfWeekSelected: (Int) -> Unit,
     selectedLanguage: Int,
@@ -208,7 +208,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-       // Sección Temas: interruptor de Color dinámico + 10 cuadros en 2 filas x 5 columnas
+        // Sección Temas: interruptor de Color dinámico + 10 cuadros en 2 filas x 5 columnas
         Text(strings.themesColorTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -271,7 +271,7 @@ fun SettingsScreen(
                     }
                 }
             }
-        } 
+        }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 

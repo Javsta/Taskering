@@ -616,7 +616,19 @@ fun TaskSwipeRow(
 
     val isCompletedForRow = when {
         task.repeatRule?.isInfinite == true && displayDate != null -> {
-            task.completedDates.contains(displayDate)
+            val rule = task.repeatRule
+            val infiniteAppliesToDay = rule.matchesDate(displayDate)
+            val dayNormalSlots = task.reminders.filter { slot ->
+                slot.date == displayDate && !(infiniteAppliesToDay && slot.time == rule.time)
+            }
+            val normalDone = dayNormalSlots.isEmpty() || dayNormalSlots.all { it.isDone }
+
+            if (infiniteAppliesToDay) {
+                task.completedDates.contains(displayDate) && normalDone
+            } else {
+                // El infinito aún no inicia hoy: depende únicamente de los recordatorios normales de hoy
+                dayNormalSlots.isNotEmpty() && normalDone
+            }
         }
         displayDate != null -> {
             val daySlots = task.reminders.filter { it.date == displayDate }
@@ -628,7 +640,6 @@ fun TaskSwipeRow(
         }
         else -> task.isCompleted
     }
-
     val checkBgColor by animateColorAsState(
         targetValue = if (isCompletedForRow) completeGreen else pageBgColor,
         animationSpec = tween(durationMillis = 200),

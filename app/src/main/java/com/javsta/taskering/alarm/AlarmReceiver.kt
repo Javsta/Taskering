@@ -43,8 +43,17 @@ class AlarmReceiver : BroadcastReceiver() {
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        // Si es Tipo Alarma, usamos fullScreenIntent para que Android la abra y suene en segundo plano / pantalla bloqueada
+        // Si es Tipo Alarma, usamos un canal con sonido de alarma real + fullScreenIntent
         if (isAlarm) {
+            val prefs = context.getSharedPreferences(AlarmActionReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+            val alarmSoundUriStr = prefs.getString("alarm_sound_uri", null)
+            val effectiveAlarmUri = if (!alarmSoundUriStr.isNullOrEmpty()) {
+                Uri.parse(alarmSoundUriStr)
+            } else {
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            }
+
             val alarmIntent = Intent(context, AlarmActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -62,17 +71,28 @@ class AlarmReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val alarmChannelId = "taskering_fullscreen_alarms_v1"
+            // Un canal único por tono de alarma para que el sistema respete el sonido elegido
+            val alarmChannelId = if (alarmSoundUriStr.isNullOrEmpty()) {
+                "taskering_fullscreen_alarms_v2"
+            } else {
+                "taskering_fullscreen_alarms_${alarmSoundUriStr.hashCode()}"
+            }
+
             if (notificationManager.getNotificationChannel(alarmChannelId) == null) {
+                val audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+
                 val alarmChannel = NotificationChannel(
                     alarmChannelId,
                     channelName,
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
                     description = channelDesc
-                    // El sonido lo reproduce AlarmActivity en bucle
-                    setSound(null, null)
+                    setSound(effectiveAlarmUri, audioAttributes)
                     enableVibration(true)
+                    setBypassDnd(true)
                 }
                 notificationManager.createNotificationChannel(alarmChannel)
             }
@@ -83,8 +103,10 @@ class AlarmReceiver : BroadcastReceiver() {
                 .setContentText(title)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setFullScreenIntent(fullScreenPendingIntent, true)
                 .setContentIntent(fullScreenPendingIntent)
+                .setSound(effectiveAlarmUri)
                 .setAutoCancel(true)
                 .build()
 

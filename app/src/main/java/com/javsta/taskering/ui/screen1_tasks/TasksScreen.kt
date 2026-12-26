@@ -984,25 +984,48 @@ fun MultiReminderDialog(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
+    val singleReminder = remember(initialTask) {
+        if (initialTask != null && initialTask.reminders.size == 1) {
+            initialTask.reminders.first()
+        } else {
+            null
+        }
+    }
+
     var step by remember { mutableIntStateOf(initialStep) }
     var showRepeatDialog by remember { mutableStateOf(false) }
     var validationErrorMessage by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf(initialTask?.title ?: "") }
     var repeatRule by remember { mutableStateOf(initialTask?.repeatRule) }
-    var editingSlotId by remember { mutableStateOf<Int?>(null) }
+    var editingSlotId by remember { mutableStateOf<Int?>(singleReminder?.id) }
     val reminderList = remember {
         mutableStateListOf<ReminderSlot>().apply {
             if (initialTask != null) addAll(initialTask.reminders)
         }
     }
 
-    val initialMillis = remember(initialDate) {
-        initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    val effectiveInitialDate = singleReminder?.date
+        ?: initialTask?.repeatRule?.takeIf { it.isInfinite }?.baseDate
+        ?: initialDate
+    val initialMillis = remember(effectiveInitialDate) {
+        effectiveInitialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     }
     val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
 
-    var initialHour by remember { mutableIntStateOf(0) }
-    var initialMinute by remember { mutableIntStateOf(0) }
+    var initialHour by remember {
+        mutableIntStateOf(
+            singleReminder?.time?.hour
+                ?: initialTask?.repeatRule?.takeIf { it.isInfinite }?.time?.hour
+                ?: 0
+        )
+    }
+    var initialMinute by remember {
+        mutableIntStateOf(
+            singleReminder?.time?.minute
+                ?: initialTask?.repeatRule?.takeIf { it.isInfinite }?.time?.minute
+                ?: 0
+        )
+    }
     var timePickerSeed by remember { mutableIntStateOf(0) }
 
     val timePickerState = key(timePickerSeed) {
@@ -1369,17 +1392,37 @@ fun MultiReminderDialog(
                 confirmButton = {
                     TextButton(
                         onClick = {
+                            val millis = datePickerState.selectedDateMillis
                             val finalSlots = reminderList.toMutableList()
-                            if (finalSlots.isEmpty()) {
-                                val millis = datePickerState.selectedDateMillis
-                                if (millis != null) {
-                                    val currentD = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                                    val currentT = LocalTime.of(timePickerState.hour, timePickerState.minute)
-                                    finalSlots.add(ReminderSlot(date = currentD, time = currentT))
+                            var finalRepeatRule = repeatRule
+
+                            if (singleReminder != null && millis != null && finalSlots.size == 1) {
+                                val updatedDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                val updatedTime = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                                finalSlots[0] = finalSlots[0].copy(
+                                    date = updatedDate,
+                                    time = updatedTime
+                                )
+                                if (finalRepeatRule?.isInfinite == true) {
+                                    finalRepeatRule = finalRepeatRule.copy(
+                                        baseDate = updatedDate,
+                                        time = updatedTime
+                                    )
+                                }
+                            } else if (finalSlots.isEmpty() && millis != null) {
+                                val currentD = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                val currentT = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                                finalSlots.add(ReminderSlot(date = currentD, time = currentT))
+                                if (finalRepeatRule?.isInfinite == true) {
+                                    finalRepeatRule = finalRepeatRule.copy(
+                                        baseDate = currentD,
+                                        time = currentT
+                                    )
                                 }
                             }
+
                             if (title.isNotBlank() && finalSlots.isNotEmpty()) {
-                                onConfirm(title, finalSlots, repeatRule)
+                                onConfirm(title, finalSlots, finalRepeatRule)
                             }
                         }
                     ) { Text(strings.saveButton) }

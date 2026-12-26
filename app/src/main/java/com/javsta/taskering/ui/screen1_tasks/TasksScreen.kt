@@ -367,7 +367,7 @@ fun TasksScreen(
         )
     }
 
-    editingTask?.let { taskToEdit ->
+   editingTask?.let { taskToEdit ->
         MultiReminderDialog(
             initialTask = taskToEdit,
             initialDate = selectedDate,
@@ -377,8 +377,19 @@ fun TasksScreen(
             onConfirm = { title, slots, repeatRule ->
                 AlarmScheduler.cancelTaskAlarms(context, taskToEdit)
 
+                val nowDateTime = LocalDateTime.now()
                 val currentDay = LocalDate.now()
                 val nowTime = LocalTime.now()
+
+                // Si la fecha/hora del recordatorio es futura, se reactiva (isDone = false)
+                val normalizedSlots = slots.map { slot ->
+                    if (slot.date.atTime(slot.time).isAfter(nowDateTime)) {
+                        slot.copy(isDone = false)
+                    } else {
+                        slot
+                    }
+                }
+
                 val updatedCompletedDates = if (
                     repeatRule?.isInfinite == true &&
                     taskToEdit.completedDates.contains(currentDay) &&
@@ -390,10 +401,13 @@ fun TasksScreen(
                     taskToEdit.completedDates
                 }
 
+                val hasPendingFuture = normalizedSlots.any { !it.isDone } || repeatRule?.isInfinite == true
                 val updated = taskToEdit.copy(
                     title = title,
-                    reminders = slots,
+                    reminders = normalizedSlots,
                     repeatRule = repeatRule,
+                    isCompleted = if (hasPendingFuture) false else taskToEdit.isCompleted,
+                    completedDate = if (hasPendingFuture) null else taskToEdit.completedDate,
                     completedDates = updatedCompletedDates
                 )
                 TaskRepository.updateTask(context, updated)
@@ -403,7 +417,7 @@ fun TasksScreen(
                 editingTask = null
             }
         )
-    }
+    } 
 }
 
 @Composable

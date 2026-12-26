@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
@@ -20,6 +21,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.core.content.ContextCompat
 import com.javsta.taskering.domain.TaskRepository
 import com.javsta.taskering.ui.navigation.MainAppScaffold
 import com.javsta.taskering.ui.theme.EnglishStrings
@@ -30,18 +32,22 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     private var pendingEditTaskId by mutableStateOf<Long?>(null)
 
+    private val requestPermissionsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         TaskRepository.init(applicationContext)
         handleNotificationIntent(intent)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val requestPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
-            requestPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-
         val uiPrefs = getSharedPreferences("taskering_ui_prefs", Context.MODE_PRIVATE)
+        val firstLaunchDone = uiPrefs.getBoolean("first_launch_permissions_requested", false)
+        if (!firstLaunchDone) {
+            uiPrefs.edit().putBoolean("first_launch_permissions_requested", true).apply()
+            requestInitialPermissions()
+        }
 
         setContent {
             var themeMode by remember { mutableIntStateOf(uiPrefs.getInt("theme_mode", 0)) }
@@ -149,6 +155,28 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    private fun requestInitialPermissions() {
+        val permissionsToRequest = mutableListOf<String>()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionsToRequest.add(Manifest.permission.READ_CALENDAR)
+        }
+
+        if (permissionsToRequest.isNotEmpty()) {
+            requestPermissionsLauncher.launch(permissionsToRequest.toTypedArray())
         }
     }
 

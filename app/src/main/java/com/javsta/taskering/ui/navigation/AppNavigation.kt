@@ -1,6 +1,10 @@
 package com.javsta.taskering.ui.navigation
 
 import android.content.Context
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -135,6 +139,20 @@ fun MainAppScaffold(
         NavHost(
             navController = navController,
             startDestination = BottomNavItem.Tasks.route,
+            enterTransition = {
+                fadeIn(animationSpec = tween(220, delayMillis = 90)) +
+                    scaleIn(initialScale = 0.96f, animationSpec = tween(220, delayMillis = 90))
+            },
+            exitTransition = {
+                fadeOut(animationSpec = tween(90))
+            },
+            popEnterTransition = {
+                fadeIn(animationSpec = tween(220, delayMillis = 90)) +
+                    scaleIn(initialScale = 0.96f, animationSpec = tween(220, delayMillis = 90))
+            },
+            popExitTransition = {
+                fadeOut(animationSpec = tween(90))
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)

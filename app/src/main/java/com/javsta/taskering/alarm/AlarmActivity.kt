@@ -38,7 +38,6 @@ class AlarmActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Permite mostrar la ventana sobre la pantalla de bloqueo y encenderla
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -220,7 +219,6 @@ private fun AlarmPopupContent(
     val popupWidth = configuration.screenWidthDp.dp * 0.88f
     val popupHeight = popupWidth * 0.86f
 
-    // Contorno/fondo exterior completamente transparente
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -269,21 +267,23 @@ private fun AlarmPopupContent(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilledTonalButton(
-                        onClick = onSnooze,
+                    // Arriba: Editar
+                    OutlinedButton(
+                        onClick = onEdit,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(snoozeText)
+                        Text(editText)
                     }
+                    // Abajo: Posponer (izquierda) y Completar (derecha)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = onEdit,
+                        FilledTonalButton(
+                            onClick = onSnooze,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(editText)
+                            Text(snoozeText)
                         }
                         Button(
                             onClick = onComplete,

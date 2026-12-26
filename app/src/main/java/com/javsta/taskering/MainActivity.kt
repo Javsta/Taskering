@@ -1,12 +1,16 @@
 package com.javsta.taskering
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -20,6 +24,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.core.content.ContextCompat
 import com.javsta.taskering.domain.TaskRepository
 import com.javsta.taskering.ui.navigation.MainAppScaffold
 import com.javsta.taskering.ui.theme.EnglishStrings
@@ -30,18 +35,26 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     private var pendingEditTaskId by mutableStateOf<Long?>(null)
 
+    private val requestRuntimePermissionsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        // Una vez que el usuario responde a los permisos normales (notificaciones y calendario),
+        // verificamos y abrimos los ajustes de permisos especiales si aún faltan.
+        requestSpecialPermissionsIfNeeded()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         TaskRepository.init(applicationContext)
         handleNotificationIntent(intent)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val requestPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
-            requestPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-
         val uiPrefs = getSharedPreferences("taskering_ui_prefs", Context.MODE_PRIVATE)
+        val firstLaunchDone = uiPrefs.getBoolean("first_launch_permissions_requested", false)
+        if (!firstLaunchDone) {
+            uiPrefs.edit().putBoolean("first_launch_permissions_requested", true).apply()
+            requestInitialPermissions()
+        }
 
         setContent {
             var themeMode by remember { mutableIntStateOf(uiPrefs.getInt("theme_mode", 0)) }
@@ -147,6 +160,63 @@ class MainActivity : ComponentActivity() {
                         editTaskIdFromNotification = pendingEditTaskId,
                         onEditTaskHandled = { pendingEditTaskId = null }
                     )
+                }
+            }
+        }
+    }
+
+    private fun requestInitialPermissions() {
+        val permissionsToRequest = mutableListOf<String>()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionsToRequest.add(Manifest.permission.READ_CALENDAR)
+        }
+
+        if (permissionsToRequest.isNotEmpty()) {
+            requestRuntimePermissionsLauncher.launch(permissionsToRequest.toTypedArray())
+        } else {
+            requestSpecialPermissionsIfNeeded()
+        }
+    }
+
+    private fun requestSpecialPermissionsIfNeeded() {
+        // 1. Android 14+: permiso para abrir la ventana de alarma en pantalla completa
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (!nm.canUseFullScreenIntent()) {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                    Uri.parse("package:$packageName")
+                )
+                try {
+                    startActivity(intent)
+                    return
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        // 2. Android 12+: permiso para programar alarmas exactas
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            if (!alarmManager.canScheduleExactAlarms()) {
+                val intent = Intent(
+                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:$packageName")
+                )
+                try {
+                    startActivity(intent)
+                } catch (_: Exception) {
                 }
             }
         }

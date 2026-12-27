@@ -111,6 +111,24 @@ fun CalendarScreen(
         }
     }
 
+    LaunchedEffect(monthData, hasPermission) {
+        if (hasPermission && monthData.eventsByDay.isNotEmpty()) {
+            val prefs = context.getSharedPreferences(
+                com.javsta.taskering.alarm.AlarmActionReceiver.PREFS_NAME,
+                Context.MODE_PRIVATE
+            )
+            val soundUri = prefs.getString("notification_sound_uri", null)
+            val allMonthEvents = monthData.eventsByDay.values.flatten()
+            withContext(Dispatchers.IO) {
+                com.javsta.taskering.alarm.CalendarEventScheduler.scheduleEvents(
+                    context = context,
+                    events = allMonthEvents,
+                    soundUriString = soundUri,
+                    isEnglish = strings.isEnglish
+                )
+            }
+        }
+    }
     val selectedMonth = remember(selectedDate) { YearMonth.from(selectedDate) }
     var events by remember { mutableStateOf<List<DeviceEvent>>(emptyList()) }
 

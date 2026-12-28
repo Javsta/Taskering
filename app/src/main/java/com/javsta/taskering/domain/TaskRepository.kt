@@ -433,10 +433,7 @@ object TaskRepository {
                 .edit()
                 .putString(KEY_TASKS, jsonArray.toString())
                 .commit()
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_TASKS, jsonArray.toString())
-                .commit()
+            
                 com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
         }
     }

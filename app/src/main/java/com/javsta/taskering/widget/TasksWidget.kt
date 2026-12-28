@@ -328,3 +328,9 @@ class ToggleTaskCompleteAction : ActionCallback {
 class TasksWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TasksWidget()
 }
+
+fun requestTasksWidgetUpdate(context: Context) {
+    CoroutineScope(Dispatchers.IO).launch {
+        TasksWidget().updateAll(context)
+    }
+}

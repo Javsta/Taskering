@@ -49,7 +49,6 @@ object TaskRepository {
         init(context)
         tasks.add(task)
         saveToDiskAsync(context.applicationContext)
-        com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
     }
 
     fun updateTask(context: Context, updatedTask: Task) {
@@ -433,7 +432,12 @@ object TaskRepository {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_TASKS, jsonArray.toString())
-                .apply()
+                .commit()
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_TASKS, jsonArray.toString())
+                .commit()
+                com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
         }
     }
 

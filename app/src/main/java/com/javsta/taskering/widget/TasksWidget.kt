@@ -128,7 +128,12 @@ class TasksWidget : GlanceAppWidget() {
             val startDay = if (firstDayOfWeek == 1) DayOfWeek.MONDAY else DayOfWeek.SUNDAY
             val weekStart = today.with(TemporalAdjusters.previousOrSame(startDay))
             val weekDays = (0..6).map { weekStart.plusDays(it.toLong()) }
-            val isEnglish = Locale.getDefault().language != "es"
+            val languageMode = uiPrefs.getInt("language_mode", 0)
+            val isEnglish = when (languageMode) {
+                1 -> false // Español
+                2 -> true  // Inglés
+                else -> Locale.getDefault().language != "es" // Predeterminado del sistema
+            }
 
             GlanceTheme {
                 TasksWidgetContent(

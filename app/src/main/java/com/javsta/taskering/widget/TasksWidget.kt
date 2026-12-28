@@ -40,6 +40,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as JavaTextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
@@ -55,7 +56,6 @@ class TasksWidget : GlanceAppWidget() {
 
         val uiPrefs = context.getSharedPreferences("taskering_ui_prefs", Context.MODE_PRIVATE)
         val showFuture = uiPrefs.getBoolean("widget_tasks_show_future", true)
-        // Predeterminado: 100 (fondo completamente sólido / sin transparencia)
         val bgOpacity = uiPrefs.getInt("widget_tasks_bg_opacity", 100).coerceIn(0, 100)
         val firstDayOfWeek = uiPrefs.getInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, 0)
         val alpha = bgOpacity / 100f
@@ -118,18 +118,23 @@ private fun TasksWidgetContent(
         android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
         android.content.res.Configuration.UI_MODE_NIGHT_YES
 
-    val baseBg = if (isDark) Color(0xFF1C1B1F) else Color.White
+    // Fondo general del widget (sí responde a la opacidad configurada)
+    val baseBg = if (isDark) Color(0xFF1C1B1F) else Color(0xFFF7F7FA)
     val bgColor = baseBg.copy(alpha = bgAlpha)
+
+    // Colores siempre SÓLIDOS (sin transparencia, aunque bgAlpha sea 0)
     val primaryColor = if (isDark) Color(0xFFD0BCFF) else Color(0xFF6750A4)
+    val onPrimary = if (isDark) Color(0xFF381E72) else Color.White
+    val dayBoxBg = if (isDark) Color(0xFF2B2930) else Color(0xFFFFFFFF)
+    val taskCardBg = if (isDark) Color(0xFF2B2930) else Color(0xFFFFFFFF)
     val onSurface = if (isDark) Color(0xFFE6E1E5) else Color(0xFF1C1B1F)
-    val mutedColor = if (isDark) Color(0xFF9E9E9E) else Color(0xFF6B6B6B)
+    val mutedColor = if (isDark) Color(0xFFACA8B3) else Color(0xFF6B6B6B)
     val locale = if (isEnglish) Locale.ENGLISH else Locale("es", "ES")
 
     val openMainIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
 
-    // Margen exterior sutil para que el widget no quede pegado a los bordes
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -140,7 +145,7 @@ private fun TasksWidgetContent(
                 .fillMaxSize()
                 .cornerRadius(20.dp)
                 .background(ColorProvider(bgColor))
-                .padding(18.dp)
+                .padding(16.dp)
         ) {
             // Encabezado
             Row(
@@ -171,38 +176,46 @@ private fun TasksWidgetContent(
 
             Spacer(modifier = GlanceModifier.height(10.dp))
 
-            // Mini calendario semanal
+            // Tira semanal: días con fondo de cuadro sólido y un poco más alargados
             Row(modifier = GlanceModifier.fillMaxWidth()) {
                 weekDays.forEach { date ->
                     val isToday = date == today
-                    val dayBg = if (isToday) primaryColor else Color.Transparent
-                    val dayText = if (isToday) Color.White else onSurface
-                    Column(
+                    val cellBg = if (isToday) primaryColor else dayBoxBg
+                    val dayTextColor = if (isToday) onPrimary else onSurface
+                    val weekLabelColor = if (isToday) onPrimary else mutedColor
+
+                    Box(
                         modifier = GlanceModifier
                             .defaultWeight()
-                            .cornerRadius(8.dp)
-                            .background(ColorProvider(dayBg))
-                            .padding(vertical = 5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .padding(horizontal = 2.dp)
                     ) {
-                        Text(
-                            text = date.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, locale)
-                                .take(2)
-                                .uppercase(),
-                            style = TextStyle(
-                                fontSize = 10.sp,
-                                color = ColorProvider(if (isToday) Color.White else mutedColor)
+                        Column(
+                            modifier = GlanceModifier
+                                .fillMaxWidth()
+                                .cornerRadius(10.dp)
+                                .background(ColorProvider(cellBg))
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = date.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, locale)
+                                    .take(2)
+                                    .uppercase(),
+                                style = TextStyle(
+                                    fontSize = 10.sp,
+                                    color = ColorProvider(weekLabelColor)
+                                )
                             )
-                        )
-                        Spacer(modifier = GlanceModifier.height(2.dp))
-                        Text(
-                            text = date.dayOfMonth.toString(),
-                            style = TextStyle(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                color = ColorProvider(dayText)
+                            Spacer(modifier = GlanceModifier.height(4.dp))
+                            Text(
+                                text = date.dayOfMonth.toString(),
+                                style = TextStyle(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = ColorProvider(dayTextColor)
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -234,13 +247,23 @@ private fun TasksWidgetContent(
                 } else {
                     items(todayTasks, itemId = { it.id }) { task ->
                         val isDone = isTaskDoneForDate(task, today)
-                        WidgetTaskRow(context, task, today, isDone, onSurface, mutedColor)
+                        WidgetTaskRow(
+                            context = context,
+                            task = task,
+                            today = today,
+                            isDone = isDone,
+                            isFuture = false,
+                            cardBg = taskCardBg,
+                            textColor = onSurface,
+                            mutedColor = mutedColor,
+                            locale = locale
+                        )
                     }
                 }
 
                 if (showFuture && futureTasks.isNotEmpty()) {
                     item {
-                        Spacer(modifier = GlanceModifier.height(10.dp))
+                        Spacer(modifier = GlanceModifier.height(8.dp))
                         Text(
                             text = if (isEnglish) "Future (${futureTasks.size})" else "Futuro (${futureTasks.size})",
                             style = TextStyle(
@@ -253,7 +276,17 @@ private fun TasksWidgetContent(
                     }
 
                     items(futureTasks.take(5), itemId = { 1_000_000L + it.id }) { task ->
-                        WidgetTaskRow(context, task, today, task.isCompleted, onSurface, mutedColor)
+                        WidgetTaskRow(
+                            context = context,
+                            task = task,
+                            today = today,
+                            isDone = task.isCompleted,
+                            isFuture = true,
+                            cardBg = taskCardBg,
+                            textColor = onSurface,
+                            mutedColor = mutedColor,
+                            locale = locale
+                        )
                     }
                 }
             }
@@ -267,64 +300,118 @@ private fun WidgetTaskRow(
     task: Task,
     today: LocalDate,
     isDone: Boolean,
+    isFuture: Boolean,
+    cardBg: Color,
     textColor: Color,
-    mutedColor: Color
+    mutedColor: Color,
+    locale: Locale
 ) {
     val openEditIntent = Intent(context, MainActivity::class.java).apply {
         putExtra("OPEN_EDIT_TASK_ID", task.id)
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
 
-    val timeText = task.reminders
-        .firstOrNull { it.date == today }
-        ?.time
-        ?.toString()
-        ?.take(5)
-        ?: task.repeatRule?.takeIf { it.isInfinite }?.time?.toString()?.take(5)
-        ?: ""
+    val subText = if (isFuture) {
+        val nextSlot = task.reminders
+            .filter { it.date.isAfter(today) }
+            .minByOrNull { it.date.atTime(it.time) }
+        val dateFormatter = DateTimeFormatter.ofPattern("d MMM", locale)
+        when {
+            nextSlot != null -> "${nextSlot.date.format(dateFormatter)} · ${nextSlot.time.toString().take(5)}"
+            task.repeatRule?.isInfinite == true -> {
+                val nextDate = task.repeatRule.nextDateAfter(today)
+                "${nextDate.format(dateFormatter)} · ${task.repeatRule.time.toString().take(5)}"
+            }
+            else -> ""
+        }
+    } else {
+        val todayTimes = task.reminders
+            .filter { it.date == today }
+            .sortedBy { it.time }
+            .map { it.time.toString().take(5) }
+            .toMutableList()
+        val rule = task.repeatRule
+        if (rule?.isInfinite == true && rule.matchesDate(today)) {
+            val ruleTime = rule.time.toString().take(5)
+            if (!todayTimes.contains(ruleTime)) todayTimes.add(ruleTime)
+        }
+        todayTimes.joinToString(" · ")
+    }
 
-    Row(
+    // Separación exterior entre tarjetas
+    Box(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(bottom = 6.dp)
     ) {
-        Text(
-            text = if (isDone) "✓" else "○",
-            style = TextStyle(
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                color = ColorProvider(if (isDone) Color(0xFF4CAF50) else mutedColor)
-            ),
+        // Barra del recordatorio con fondo 100% opaco
+        Row(
             modifier = GlanceModifier
-                .padding(end = 10.dp)
-                .clickable(
-                    actionRunCallback<ToggleTaskCompleteAction>(
-                        actionParametersOf(KEY_TASK_ID to task.id)
+                .fillMaxWidth()
+                .cornerRadius(12.dp)
+                .background(ColorProvider(cardBg))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Círculo: verde con palomita blanca si está completada, o blanco sólido antes de completarse
+            Box(
+                modifier = GlanceModifier
+                    .size(22.dp)
+                    .cornerRadius(11.dp)
+                    .background(
+                        ColorProvider(
+                            if (isDone) Color(0xFF4CAF50) else Color(0xFFFFFFFF)
+                        )
                     )
+                    .clickable(
+                        actionRunCallback<ToggleTaskCompleteAction>(
+                            actionParametersOf(KEY_TASK_ID to task.id)
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isDone) {
+                    Text(
+                        text = "✓",
+                        style = TextStyle(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = ColorProvider(Color.White)
+                        )
+                    )
+                }
+            }
+
+            Spacer(modifier = GlanceModifier.width(10.dp))
+
+            // Nombre arriba y hora(s) abajo
+            Column(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .clickable(actionStartActivity(openEditIntent))
+            ) {
+                Text(
+                    text = task.title,
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = ColorProvider(if (isDone) mutedColor else textColor),
+                        textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None
+                    ),
+                    maxLines = 1
                 )
-        )
-        Text(
-            text = task.title,
-            style = TextStyle(
-                fontSize = 13.sp,
-                color = ColorProvider(if (isDone) mutedColor else textColor),
-                textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None
-            ),
-            maxLines = 1,
-            modifier = GlanceModifier
-                .defaultWeight()
-                .clickable(actionStartActivity(openEditIntent))
-        )
-        if (timeText.isNotEmpty()) {
-            Text(
-                text = timeText,
-                style = TextStyle(
-                    fontSize = 11.sp,
-                    color = ColorProvider(mutedColor)
-                ),
-                modifier = GlanceModifier.padding(start = 8.dp)
-            )
+                if (subText.isNotEmpty()) {
+                    Spacer(modifier = GlanceModifier.height(2.dp))
+                    Text(
+                        text = subText,
+                        style = TextStyle(
+                            fontSize = 11.sp,
+                            color = ColorProvider(mutedColor)
+                        ),
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }

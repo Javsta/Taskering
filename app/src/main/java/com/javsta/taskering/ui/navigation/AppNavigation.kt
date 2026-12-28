@@ -25,7 +25,9 @@ import com.javsta.taskering.domain.TaskRepository
 import com.javsta.taskering.ui.screen1_tasks.TasksScreen
 import com.javsta.taskering.ui.screen2_cal.CalendarScreen
 import com.javsta.taskering.ui.screen3_config.SettingsScreen
+import com.javsta.taskering.ui.screen3_config.TasksWidgetSettingsScreen
 import com.javsta.taskering.ui.theme.LocalStrings
+import com.javsta.taskering.widget.requestTasksWidgetUpdate
 
 private const val KEY_SOUND_URI = "notification_sound_uri"
 private const val UI_PREFS_NAME = "taskering_ui_prefs"
@@ -223,121 +225,20 @@ fun MainAppScaffold(
                 )
             }
             composable("widget_tasks_settings") {
-                com.javsta.taskering.ui.screen3_config.TasksWidgetSettingsScreen(
+                TasksWidgetSettingsScreen(
                     showFuture = widgetShowFuture,
                     onShowFutureChange = { value ->
                         widgetShowFuture = value
                         uiPrefs.edit().putBoolean("widget_tasks_show_future", value).apply()
-                        com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
+                        requestTasksWidgetUpdate(context)
                     },
                     bgOpacity = widgetBgOpacity,
                     onBgOpacityChange = { value ->
                         widgetBgOpacity = value
                         uiPrefs.edit().putInt("widget_tasks_bg_opacity", value).apply()
-                        com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
+                        requestTasksWidgetUpdate(context)
                     },
                     onBack = { navController.popBackStack() }
-                )
-            }
-        } {
-            composable(BottomNavItem.Settings.route) {
-                SettingsScreen(
-                    selectedTheme = themeMode,
-                    onThemeSelected = onThemeChange,
-                    useDynamicColor = useDynamicColor,
-                    onDynamicColorChange = onDynamicColorChange,
-                    selectedFirstDayOfWeek = firstDayOfWeek,
-                    onFirstDayOfWeekSelected = { day ->
-                        firstDayOfWeek = day
-                        uiPrefs.edit().putInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, day).apply()
-                    },
-                    selectedLanguage = languageMode,
-                    onLanguageSelected = onLanguageChange,
-                    accentColors = accentColors,
-                    selectedAccentIndex = selectedAccentIndex,
-                    onAccentSelected = onAccentSelected,
-                    selectedSoundUri = selectedSoundUri,
-                    onSoundSelected = { uri ->
-                        selectedSoundUri = uri
-                        prefs.edit().putString(KEY_SOUND_URI, uri).apply()
-                    },
-                    selectedSnoozeMinutes = snoozeMinutes,
-                    snoozeShowSheet = snoozeShowSheet,
-                    onSnoozeConfigChanged = { minutes, showSheet ->
-                        snoozeMinutes = minutes
-                        snoozeShowSheet = showSheet
-                        prefs.edit()
-                            .putInt(AlarmActionReceiver.KEY_SNOOZE_MINUTES, minutes)
-                            .putBoolean(AlarmActionReceiver.KEY_SNOOZE_SHOW_SHEET, showSheet)
-                            .apply()
-                    },
-                    selectedCalendarIds = selectedCalendarIds,
-                    initializedCalendars = initializedCalendars,
-                    onInitCalendars = initCalendars,
-                    onOpenTasksWidgetSettings = {
-                        navController.navigate("widget_tasks_settings")
-                    }
-                )
-            }
-            composable("widget_tasks_settings") {
-                com.javsta.taskering.ui.screen3_config.TasksWidgetSettingsScreen(
-                    showFuture = widgetShowFuture,
-                    onShowFutureChange = { value ->
-                        widgetShowFuture = value
-                        uiPrefs.edit().putBoolean("widget_tasks_show_future", value).apply()
-                        com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
-                    },
-                    bgOpacity = widgetBgOpacity,
-                    onBgOpacityChange = { value ->
-                        widgetBgOpacity = value
-                        uiPrefs.edit().putInt("widget_tasks_bg_opacity", value).apply()
-                        com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
-                    },
-                    onBack = { navController.popBackStack() }
-                )
-            }
-            composable(BottomNavItem.Calendar.route) {
-                CalendarScreen(
-                    selectedCalendarIds = selectedCalendarIds,
-                    initializedCalendars = initializedCalendars,
-                    onInitCalendars = initCalendars,
-                    firstDayOfWeek = firstDayOfWeek
-                )
-            }
-            composable(BottomNavItem.Settings.route) {
-                SettingsScreen(
-                    selectedTheme = themeMode,
-                    onThemeSelected = onThemeChange,
-                    useDynamicColor = useDynamicColor,
-                    onDynamicColorChange = onDynamicColorChange,
-                    selectedFirstDayOfWeek = firstDayOfWeek,
-                    onFirstDayOfWeekSelected = { day ->
-                        firstDayOfWeek = day
-                        uiPrefs.edit().putInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, day).apply()
-                    },
-                    selectedLanguage = languageMode,
-                    onLanguageSelected = onLanguageChange,
-                    accentColors = accentColors,
-                    selectedAccentIndex = selectedAccentIndex,
-                    onAccentSelected = onAccentSelected,
-                    selectedSoundUri = selectedSoundUri,
-                    onSoundSelected = { uri ->
-                        selectedSoundUri = uri
-                        prefs.edit().putString(KEY_SOUND_URI, uri).apply()
-                    },
-                    selectedSnoozeMinutes = snoozeMinutes,
-                    snoozeShowSheet = snoozeShowSheet,
-                    onSnoozeConfigChanged = { minutes, showSheet ->
-                        snoozeMinutes = minutes
-                        snoozeShowSheet = showSheet
-                        prefs.edit()
-                            .putInt(AlarmActionReceiver.KEY_SNOOZE_MINUTES, minutes)
-                            .putBoolean(AlarmActionReceiver.KEY_SNOOZE_SHOW_SHEET, showSheet)
-                            .apply()
-                    },
-                    selectedCalendarIds = selectedCalendarIds,
-                    initializedCalendars = initializedCalendars,
-                    onInitCalendars = initCalendars
                 )
             }
         }

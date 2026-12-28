@@ -484,6 +484,43 @@ fun SettingsScreen(
         )
     }
 
+    Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpenTasksWidgetSettings() },
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (strings.isEnglish) "Tasks Widget" else "Widget de tareas",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = if (strings.isEnglish) {
+                            "Configure sections and transparency"
+                        } else {
+                            "Configura secciones y transparencia"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
     // Ventana para seleccionar Calendarios
     if (showCalendarsDialog) {
         val tempSelectedIds = remember {

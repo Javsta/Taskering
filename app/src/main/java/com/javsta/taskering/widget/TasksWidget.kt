@@ -104,11 +104,15 @@ private fun TasksWidgetContent(
     bgAlpha: Float,
     isEnglish: Boolean
 ) {
-    val bgColor = Color.White.copy(alpha = bgAlpha)
-    val primaryColor = Color(0xFF6750A4)
-    val onSurface = Color(0xFF1C1B1F)
-    val mutedColor = Color(0xFF6B6B6B)
-    val locale = if (isEnglish) Locale.ENGLISH else Locale("es", "ES")
+    val isDark = (context.resources.configuration.uiMode and
+        android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+        android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+    val baseBg = if (isDark) Color(0xFF1C1B1F) else Color.White
+    val bgColor = baseBg.copy(alpha = bgAlpha)
+    val primaryColor = if (isDark) Color(0xFFD0BCFF) else Color(0xFF6750A4)
+    val onSurface = if (isDark) Color(0xFFE6E1E5) else Color(0xFF1C1B1F)
+    val mutedColor = if (isDark) Color(0xFF9E9E9E) else Color(0xFF6B6B6B)
 
     Column(
         modifier = GlanceModifier
@@ -208,7 +212,7 @@ private fun TasksWidgetContent(
             } else {
                 items(todayTasks, itemId = { it.id }) { task ->
                     val isDone = isTaskDoneForDate(task, today)
-                    WidgetTaskRow(context, task, isDone, onSurface, mutedColor)
+                    WidgetTaskRow(context, task, today, isDone, onSurface, mutedColor)
                 }
             }
 
@@ -227,7 +231,7 @@ private fun TasksWidgetContent(
                 }
 
                 items(futureTasks.take(5), itemId = { 1_000_000L + it.id }) { task ->
-                    WidgetTaskRow(context, task, task.isCompleted, onSurface, mutedColor)
+                    WidgetTaskRow(context, task, today, task.isCompleted, onSurface, mutedColor)
                 }
             }
         }
@@ -238,6 +242,7 @@ private fun TasksWidgetContent(
 private fun WidgetTaskRow(
     context: Context,
     task: Task,
+    today: LocalDate,
     isDone: Boolean,
     textColor: Color,
     mutedColor: Color
@@ -246,6 +251,14 @@ private fun WidgetTaskRow(
         putExtra("OPEN_EDIT_TASK_ID", task.id)
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
+
+    val timeText = task.reminders
+        .firstOrNull { it.date == today }
+        ?.time
+        ?.toString()
+        ?.take(5)
+        ?: task.repeatRule?.takeIf { it.isInfinite }?.time?.toString()?.take(5)
+        ?: ""
 
     Row(
         modifier = GlanceModifier
@@ -280,6 +293,16 @@ private fun WidgetTaskRow(
                 .defaultWeight()
                 .clickable(actionStartActivity(openEditIntent))
         )
+        if (timeText.isNotEmpty()) {
+            Text(
+                text = timeText,
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    color = ColorProvider(mutedColor)
+                ),
+                modifier = GlanceModifier.padding(start = 6.dp)
+            )
+        }
     }
 }
 

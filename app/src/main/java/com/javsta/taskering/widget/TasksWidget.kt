@@ -21,6 +21,7 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.*
 import androidx.glance.text.FontWeight
@@ -29,26 +30,32 @@ import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.javsta.taskering.MainActivity
+import com.javsta.taskering.alarm.AlarmActionReceiver
 import com.javsta.taskering.alarm.AlarmScheduler
 import com.javsta.taskering.domain.TaskRepository
 import com.javsta.taskering.domain.model.Task
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle as JavaTextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
-import androidx.glance.appwidget.updateAll
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 private val KEY_TASK_ID = ActionParameters.Key<Long>("task_id")
+private val widgetUpdateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 class TasksWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        TaskRepository.init(context)
+        if (TaskRepository.tasks.isEmpty()) {
+            TaskRepository.init(context.applicationContext)
+        }
+
         val uiPrefs = context.getSharedPreferences("taskering_ui_prefs", Context.MODE_PRIVATE)
         val showFuture = uiPrefs.getBoolean("widget_tasks_show_future", true)
+        // Predeterminado: 100 (fondo completamente sólido / sin transparencia)
         val bgOpacity = uiPrefs.getInt("widget_tasks_bg_opacity", 100).coerceIn(0, 100)
         val firstDayOfWeek = uiPrefs.getInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, 0)
         val alpha = bgOpacity / 100f
@@ -77,7 +84,6 @@ class TasksWidget : GlanceAppWidget() {
         val startDay = if (firstDayOfWeek == 1) DayOfWeek.MONDAY else DayOfWeek.SUNDAY
         val weekStart = today.with(TemporalAdjusters.previousOrSame(startDay))
         val weekDays = (0..6).map { weekStart.plusDays(it.toLong()) }
-
         val isEnglish = Locale.getDefault().language != "es"
 
         provideContent {
@@ -119,124 +125,136 @@ private fun TasksWidgetContent(
     val mutedColor = if (isDark) Color(0xFF9E9E9E) else Color(0xFF6B6B6B)
     val locale = if (isEnglish) Locale.ENGLISH else Locale("es", "ES")
 
-    Column(
+    val openMainIntent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    }
+
+    // Margen exterior sutil para que el widget no quede pegado a los bordes
+    Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(16.dp)
-            .background(ColorProvider(bgColor))
-            .padding(12.dp)
+            .padding(4.dp)
     ) {
-        // Encabezado
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .cornerRadius(20.dp)
+                .background(ColorProvider(bgColor))
+                .padding(18.dp)
         ) {
-            Text(
-                text = "Taskering",
-                style = TextStyle(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = ColorProvider(onSurface)
-                ),
-                modifier = GlanceModifier
-                    .defaultWeight()
-                    .clickable(actionStartActivity(Intent(context, MainActivity::class.java)))
-            )
-            Text(
-                text = today.month.getDisplayName(JavaTextStyle.SHORT, locale)
-                    .replace(".", "")
-                    .replaceFirstChar { it.uppercase() } + " ${today.year}",
-                style = TextStyle(
-                    fontSize = 12.sp,
-                    color = ColorProvider(mutedColor)
-                )
-            )
-        }
-
-        Spacer(modifier = GlanceModifier.height(6.dp))
-
-        // Mini calendario semanal
-        Row(modifier = GlanceModifier.fillMaxWidth()) {
-            weekDays.forEach { date ->
-                val isToday = date == today
-                val dayBg = if (isToday) primaryColor else Color.Transparent
-                val dayText = if (isToday) Color.White else onSurface
-                Column(
-                    modifier = GlanceModifier
-                        .defaultWeight()
-                        .cornerRadius(8.dp)
-                        .background(ColorProvider(dayBg))
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = date.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, locale)
-                            .take(2)
-                            .uppercase(),
-                        style = TextStyle(
-                            fontSize = 10.sp,
-                            color = ColorProvider(if (isToday) Color.White else mutedColor)
-                        )
-                    )
-                    Text(
-                        text = date.dayOfMonth.toString(),
-                        style = TextStyle(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = ColorProvider(dayText)
-                        )
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = GlanceModifier.height(8.dp))
-
-        // Lista de tareas (Hoy + Futuro opcional)
-        LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
-            item {
+            // Encabezado
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = if (isEnglish) "Today (${todayTasks.size})" else "Hoy (${todayTasks.size})",
+                    text = "Taskering",
                     style = TextStyle(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = ColorProvider(primaryColor)
+                        fontSize = 15.sp,
+                        color = ColorProvider(onSurface)
                     ),
-                    modifier = GlanceModifier.padding(bottom = 4.dp)
+                    modifier = GlanceModifier
+                        .defaultWeight()
+                        .clickable(actionStartActivity(openMainIntent))
+                )
+                Text(
+                    text = today.month.getDisplayName(JavaTextStyle.SHORT, locale)
+                        .replace(".", "")
+                        .replaceFirstChar { it.uppercase() } + " ${today.year}",
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        color = ColorProvider(mutedColor)
+                    )
                 )
             }
 
-            if (todayTasks.isEmpty()) {
-                item {
-                    Text(
-                        text = if (isEnglish) "No tasks for today" else "Sin tareas para hoy",
-                        style = TextStyle(fontSize = 12.sp, color = ColorProvider(mutedColor)),
-                        modifier = GlanceModifier.padding(bottom = 6.dp)
-                    )
-                }
-            } else {
-                items(todayTasks, itemId = { it.id }) { task ->
-                    val isDone = isTaskDoneForDate(task, today)
-                    WidgetTaskRow(context, task, today, isDone, onSurface, mutedColor)
+            Spacer(modifier = GlanceModifier.height(10.dp))
+
+            // Mini calendario semanal
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                weekDays.forEach { date ->
+                    val isToday = date == today
+                    val dayBg = if (isToday) primaryColor else Color.Transparent
+                    val dayText = if (isToday) Color.White else onSurface
+                    Column(
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .cornerRadius(8.dp)
+                            .background(ColorProvider(dayBg))
+                            .padding(vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = date.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, locale)
+                                .take(2)
+                                .uppercase(),
+                            style = TextStyle(
+                                fontSize = 10.sp,
+                                color = ColorProvider(if (isToday) Color.White else mutedColor)
+                            )
+                        )
+                        Spacer(modifier = GlanceModifier.height(2.dp))
+                        Text(
+                            text = date.dayOfMonth.toString(),
+                            style = TextStyle(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = ColorProvider(dayText)
+                            )
+                        )
+                    }
                 }
             }
 
-            if (showFuture) {
+            Spacer(modifier = GlanceModifier.height(12.dp))
+
+            // Lista de tareas (Hoy + Futuro opcional)
+            LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
                 item {
-                    Spacer(modifier = GlanceModifier.height(6.dp))
                     Text(
-                        text = if (isEnglish) "Future (${futureTasks.size})" else "Futuro (${futureTasks.size})",
+                        text = if (isEnglish) "Today (${todayTasks.size})" else "Hoy (${todayTasks.size})",
                         style = TextStyle(
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                             color = ColorProvider(primaryColor)
                         ),
-                        modifier = GlanceModifier.padding(bottom = 4.dp)
+                        modifier = GlanceModifier.padding(bottom = 6.dp)
                     )
                 }
 
-                items(futureTasks.take(5), itemId = { 1_000_000L + it.id }) { task ->
-                    WidgetTaskRow(context, task, today, task.isCompleted, onSurface, mutedColor)
+                if (todayTasks.isEmpty()) {
+                    item {
+                        Text(
+                            text = if (isEnglish) "No tasks for today" else "Sin tareas para hoy",
+                            style = TextStyle(fontSize = 12.sp, color = ColorProvider(mutedColor)),
+                            modifier = GlanceModifier.padding(bottom = 8.dp)
+                        )
+                    }
+                } else {
+                    items(todayTasks, itemId = { it.id }) { task ->
+                        val isDone = isTaskDoneForDate(task, today)
+                        WidgetTaskRow(context, task, today, isDone, onSurface, mutedColor)
+                    }
+                }
+
+                if (showFuture && futureTasks.isNotEmpty()) {
+                    item {
+                        Spacer(modifier = GlanceModifier.height(10.dp))
+                        Text(
+                            text = if (isEnglish) "Future (${futureTasks.size})" else "Futuro (${futureTasks.size})",
+                            style = TextStyle(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = ColorProvider(primaryColor)
+                            ),
+                            modifier = GlanceModifier.padding(bottom = 6.dp)
+                        )
+                    }
+
+                    items(futureTasks.take(5), itemId = { 1_000_000L + it.id }) { task ->
+                        WidgetTaskRow(context, task, today, task.isCompleted, onSurface, mutedColor)
+                    }
                 }
             }
         }
@@ -268,7 +286,7 @@ private fun WidgetTaskRow(
     Row(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp),
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -279,7 +297,7 @@ private fun WidgetTaskRow(
                 color = ColorProvider(if (isDone) Color(0xFF4CAF50) else mutedColor)
             ),
             modifier = GlanceModifier
-                .padding(end = 8.dp)
+                .padding(end = 10.dp)
                 .clickable(
                     actionRunCallback<ToggleTaskCompleteAction>(
                         actionParametersOf(KEY_TASK_ID to task.id)
@@ -305,7 +323,7 @@ private fun WidgetTaskRow(
                     fontSize = 11.sp,
                     color = ColorProvider(mutedColor)
                 ),
-                modifier = GlanceModifier.padding(start = 6.dp)
+                modifier = GlanceModifier.padding(start = 8.dp)
             )
         }
     }
@@ -342,7 +360,7 @@ class ToggleTaskCompleteAction : ActionCallback {
             AlarmScheduler.cancelTaskAlarms(context, updated)
             if (!updated.isCompleted) {
                 val prefs = context.getSharedPreferences(
-                    com.javsta.taskering.alarm.AlarmActionReceiver.PREFS_NAME,
+                    AlarmActionReceiver.PREFS_NAME,
                     Context.MODE_PRIVATE
                 )
                 val soundUri = prefs.getString("notification_sound_uri", null)
@@ -358,7 +376,8 @@ class TasksWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 fun requestTasksWidgetUpdate(context: Context) {
-    CoroutineScope(Dispatchers.IO).launch {
-        TasksWidget().updateAll(context)
+    val appContext = context.applicationContext
+    widgetUpdateScope.launch {
+        TasksWidget().updateAll(appContext)
     }
 }

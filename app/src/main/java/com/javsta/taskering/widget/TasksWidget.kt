@@ -1,5 +1,7 @@
 package com.javsta.taskering.widget
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -16,6 +18,7 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
@@ -24,7 +27,6 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.*
 import androidx.glance.text.FontWeight
@@ -531,7 +533,8 @@ class ToggleTaskCompleteAction : ActionCallback {
                 AlarmScheduler.scheduleTaskAlarms(appContext, updated, soundUri)
             }
         }
-        TasksWidget().updateAll(appContext)
+        TasksWidget().update(appContext, glanceId)
+        requestTasksWidgetUpdate(appContext)
     }
 }
 
@@ -542,11 +545,22 @@ class TasksWidgetReceiver : GlanceAppWidgetReceiver() {
 fun requestTasksWidgetUpdate(context: Context) {
     val appContext = context.applicationContext
     widgetUpdateScope.launch {
-        val manager = androidx.glance.appwidget.GlanceAppWidgetManager(appContext)
+        val manager = GlanceAppWidgetManager(appContext)
         val glanceIds = manager.getGlanceIds(TasksWidget::class.java)
         val widget = TasksWidget()
         glanceIds.forEach { glanceId ->
             widget.update(appContext, glanceId)
+        }
+
+        val appWidgetManager = AppWidgetManager.getInstance(appContext)
+        val componentName = ComponentName(appContext, TasksWidgetReceiver::class.java)
+        val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
+        if (appWidgetIds.isNotEmpty()) {
+            val intent = Intent(appContext, TasksWidgetReceiver::class.java).apply {
+                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, appWidgetIds)
+            }
+            appContext.sendBroadcast(intent)
         }
     }
 }

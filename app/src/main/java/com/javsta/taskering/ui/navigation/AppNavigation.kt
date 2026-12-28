@@ -25,7 +25,6 @@ import com.javsta.taskering.domain.TaskRepository
 import com.javsta.taskering.ui.screen1_tasks.TasksScreen
 import com.javsta.taskering.ui.screen2_cal.CalendarScreen
 import com.javsta.taskering.ui.screen3_config.SettingsScreen
-import com.javsta.taskering.ui.screen3_config.TasksWidgetSettingsScreen
 import com.javsta.taskering.ui.theme.LocalStrings
 import com.javsta.taskering.widget.requestTasksWidgetUpdate
 
@@ -87,13 +86,6 @@ fun MainAppScaffold(
     // 0 = Domingo (default), 1 = Lunes
     var firstDayOfWeek by remember {
         mutableIntStateOf(uiPrefs.getInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, 0))
-    }
-
-    var widgetShowFuture by remember {
-        mutableStateOf(uiPrefs.getBoolean("widget_tasks_show_future", true))
-    }
-    var widgetBgOpacity by remember {
-        mutableIntStateOf(uiPrefs.getInt("widget_tasks_bg_opacity", 100))
     }
 
     val selectedCalendarIds = remember { mutableStateListOf<Long>() }
@@ -194,7 +186,8 @@ fun MainAppScaffold(
                     selectedFirstDayOfWeek = firstDayOfWeek,
                     onFirstDayOfWeekSelected = { day ->
                         firstDayOfWeek = day
-                        uiPrefs.edit().putInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, day).apply()
+                        uiPrefs.edit().putInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, day).commit()
+                        requestTasksWidgetUpdate(context)
                     },
                     selectedLanguage = languageMode,
                     onLanguageSelected = onLanguageChange,
@@ -218,27 +211,7 @@ fun MainAppScaffold(
                     },
                     selectedCalendarIds = selectedCalendarIds,
                     initializedCalendars = initializedCalendars,
-                    onInitCalendars = initCalendars,
-                    onOpenTasksWidgetSettings = {
-                        navController.navigate("widget_tasks_settings")
-                    }
-                )
-            }
-            composable("widget_tasks_settings") {
-                TasksWidgetSettingsScreen(
-                    showFuture = widgetShowFuture,
-                    onShowFutureChange = { value ->
-                        widgetShowFuture = value
-                        uiPrefs.edit().putBoolean("widget_tasks_show_future", value).apply()
-                        requestTasksWidgetUpdate(context)
-                    },
-                    bgOpacity = widgetBgOpacity,
-                    onBgOpacityChange = { value ->
-                        widgetBgOpacity = value
-                        uiPrefs.edit().putInt("widget_tasks_bg_opacity", value).apply()
-                        requestTasksWidgetUpdate(context)
-                    },
-                    onBack = { navController.popBackStack() }
+                    onInitCalendars = initCalendars
                 )
             }
         }

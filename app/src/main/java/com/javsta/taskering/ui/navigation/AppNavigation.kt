@@ -166,6 +166,80 @@ fun MainAppScaffold(
                 .statusBarsPadding()
                 .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
+            composable(BottomNavItem.Tasks.route) {
+                TasksScreen(
+                    tasks = tasks,
+                    soundUriString = selectedSoundUri,
+                    firstDayOfWeek = firstDayOfWeek,
+                    editTaskIdFromNotification = editTaskIdFromNotification,
+                    onEditTaskHandled = onEditTaskHandled
+                )
+            }
+            composable(BottomNavItem.Calendar.route) {
+                CalendarScreen(
+                    selectedCalendarIds = selectedCalendarIds,
+                    initializedCalendars = initializedCalendars,
+                    onInitCalendars = initCalendars,
+                    firstDayOfWeek = firstDayOfWeek
+                )
+            }
+            composable(BottomNavItem.Settings.route) {
+                SettingsScreen(
+                    selectedTheme = themeMode,
+                    onThemeSelected = onThemeChange,
+                    useDynamicColor = useDynamicColor,
+                    onDynamicColorChange = onDynamicColorChange,
+                    selectedFirstDayOfWeek = firstDayOfWeek,
+                    onFirstDayOfWeekSelected = { day ->
+                        firstDayOfWeek = day
+                        uiPrefs.edit().putInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, day).apply()
+                    },
+                    selectedLanguage = languageMode,
+                    onLanguageSelected = onLanguageChange,
+                    accentColors = accentColors,
+                    selectedAccentIndex = selectedAccentIndex,
+                    onAccentSelected = onAccentSelected,
+                    selectedSoundUri = selectedSoundUri,
+                    onSoundSelected = { uri ->
+                        selectedSoundUri = uri
+                        prefs.edit().putString(KEY_SOUND_URI, uri).apply()
+                    },
+                    selectedSnoozeMinutes = snoozeMinutes,
+                    snoozeShowSheet = snoozeShowSheet,
+                    onSnoozeConfigChanged = { minutes, showSheet ->
+                        snoozeMinutes = minutes
+                        snoozeShowSheet = showSheet
+                        prefs.edit()
+                            .putInt(AlarmActionReceiver.KEY_SNOOZE_MINUTES, minutes)
+                            .putBoolean(AlarmActionReceiver.KEY_SNOOZE_SHOW_SHEET, showSheet)
+                            .apply()
+                    },
+                    selectedCalendarIds = selectedCalendarIds,
+                    initializedCalendars = initializedCalendars,
+                    onInitCalendars = initCalendars,
+                    onOpenTasksWidgetSettings = {
+                        navController.navigate("widget_tasks_settings")
+                    }
+                )
+            }
+            composable("widget_tasks_settings") {
+                com.javsta.taskering.ui.screen3_config.TasksWidgetSettingsScreen(
+                    showFuture = widgetShowFuture,
+                    onShowFutureChange = { value ->
+                        widgetShowFuture = value
+                        uiPrefs.edit().putBoolean("widget_tasks_show_future", value).apply()
+                        com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
+                    },
+                    bgOpacity = widgetBgOpacity,
+                    onBgOpacityChange = { value ->
+                        widgetBgOpacity = value
+                        uiPrefs.edit().putInt("widget_tasks_bg_opacity", value).apply()
+                        com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        } {
             composable(BottomNavItem.Settings.route) {
                 SettingsScreen(
                     selectedTheme = themeMode,

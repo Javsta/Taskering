@@ -211,11 +211,13 @@ fun MainAppScaffold(
                     onShowFutureChange = { value ->
                         widgetShowFuture = value
                         uiPrefs.edit().putBoolean("widget_tasks_show_future", value).apply()
+                        com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
                     },
                     bgOpacity = widgetBgOpacity,
                     onBgOpacityChange = { value ->
                         widgetBgOpacity = value
                         uiPrefs.edit().putInt("widget_tasks_bg_opacity", value).apply()
+                        com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
                     },
                     onBack = { navController.popBackStack() }
                 )

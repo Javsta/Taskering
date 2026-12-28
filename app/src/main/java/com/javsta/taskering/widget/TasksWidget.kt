@@ -1,7 +1,5 @@
 package com.javsta.taskering.widget
 
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -11,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -27,8 +27,11 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.*
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
@@ -52,6 +55,8 @@ import java.util.Locale
 
 private val KEY_TASK_ID = ActionParameters.Key<Long>("task_id")
 private val KEY_TARGET_DATE = ActionParameters.Key<String>("target_date")
+private val KEY_REFRESH_TICK = longPreferencesKey("refresh_tick")
+
 private val widgetUpdateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 private val WIDGET_ACCENT_COLORS = listOf(
@@ -68,55 +73,63 @@ private val WIDGET_ACCENT_COLORS = listOf(
 )
 
 class TasksWidget : GlanceAppWidget() {
+
+    override val stateDefinition = PreferencesGlanceStateDefinition
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appContext = context.applicationContext
         TaskRepository.init(appContext)
 
-        val uiPrefs = appContext.getSharedPreferences("taskering_ui_prefs", Context.MODE_PRIVATE)
-        val showFuture = uiPrefs.getBoolean("widget_tasks_show_future", true)
-        val bgOpacity = uiPrefs.getInt("widget_tasks_bg_opacity", 100).coerceIn(0, 100)
-        val firstDayOfWeek = uiPrefs.getInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, 0)
-        val themeMode = uiPrefs.getInt("theme_mode", 0)
-        val useDynamicColor = uiPrefs.getBoolean("use_dynamic_color", false)
-        val accentIndex = uiPrefs.getInt("accent_index", 0)
-        val alpha = bgOpacity / 100f
-
-        val systemDark = (appContext.resources.configuration.uiMode and
-            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val isDark = when (themeMode) {
-            1 -> false
-            2 -> true
-            else -> systemDark
-        }
-
-        val today = LocalDate.now()
-        val allTasks = TaskRepository.tasks.toList()
-
-        val todayTasks = allTasks.filter { task ->
-            task.reminders.any { it.date == today } ||
-                (task.repeatRule?.isInfinite == true && (
-                    task.repeatRule.matchesDate(today) ||
-                        task.completedDates.contains(today)
-                    ))
-        }
-
-        val futureTasks = if (showFuture) {
-            allTasks.filter { task ->
-                task.reminders.any { it.date.isAfter(today) } ||
-                    (task.repeatRule?.isInfinite == true &&
-                        task.repeatRule.nextDateAfter(today).isAfter(today))
-            }
-        } else {
-            emptyList()
-        }
-
-        val startDay = if (firstDayOfWeek == 1) DayOfWeek.MONDAY else DayOfWeek.SUNDAY
-        val weekStart = today.with(TemporalAdjusters.previousOrSame(startDay))
-        val weekDays = (0..6).map { weekStart.plusDays(it.toLong()) }
-        val isEnglish = Locale.getDefault().language != "es"
-
         provideContent {
+            // Al leer refresh_tick dentro de provideContent, Glance recompondrá
+            // TODO el widget cada vez que cambiemos esta clave.
+            val prefs = currentState<Preferences>()
+            val refreshTick = prefs[KEY_REFRESH_TICK] ?: 0L
+
+            val uiPrefs = appContext.getSharedPreferences("taskering_ui_prefs", Context.MODE_PRIVATE)
+            val showFuture = uiPrefs.getBoolean("widget_tasks_show_future", true)
+            val bgOpacity = uiPrefs.getInt("widget_tasks_bg_opacity", 100).coerceIn(0, 100)
+            val firstDayOfWeek = uiPrefs.getInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, 0)
+            val themeMode = uiPrefs.getInt("theme_mode", 0)
+            val useDynamicColor = uiPrefs.getBoolean("use_dynamic_color", false)
+            val accentIndex = uiPrefs.getInt("accent_index", 0)
+            val alpha = bgOpacity / 100f
+
+            val systemDark = (appContext.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val isDark = when (themeMode) {
+                1 -> false
+                2 -> true
+                else -> systemDark
+            }
+
+            val today = LocalDate.now()
+            val allTasks = TaskRepository.tasks.toList()
+
+            val todayTasks = allTasks.filter { task ->
+                task.reminders.any { it.date == today } ||
+                    (task.repeatRule?.isInfinite == true && (
+                        task.repeatRule.matchesDate(today) ||
+                            task.completedDates.contains(today)
+                        ))
+            }
+
+            val futureTasks = if (showFuture) {
+                allTasks.filter { task ->
+                    task.reminders.any { it.date.isAfter(today) } ||
+                        (task.repeatRule?.isInfinite == true &&
+                            task.repeatRule.nextDateAfter(today).isAfter(today))
+                }
+            } else {
+                emptyList()
+            }
+
+            val startDay = if (firstDayOfWeek == 1) DayOfWeek.MONDAY else DayOfWeek.SUNDAY
+            val weekStart = today.with(TemporalAdjusters.previousOrSame(startDay))
+            val weekDays = (0..6).map { weekStart.plusDays(it.toLong()) }
+            val isEnglish = Locale.getDefault().language != "es"
+
             GlanceTheme {
                 TasksWidgetContent(
                     context = appContext,
@@ -129,7 +142,8 @@ class TasksWidget : GlanceAppWidget() {
                     isEnglish = isEnglish,
                     isDark = isDark,
                     useDynamicColor = useDynamicColor,
-                    accentIndex = accentIndex
+                    accentIndex = accentIndex,
+                    refreshTick = refreshTick
                 )
             }
         }
@@ -148,9 +162,9 @@ private fun TasksWidgetContent(
     isEnglish: Boolean,
     isDark: Boolean,
     useDynamicColor: Boolean,
-    accentIndex: Int
+    accentIndex: Int,
+    refreshTick: Long
 ) {
-    // Paleta dinámica (Material You) o color de acento elegido en la app
     val dynamicScheme = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
@@ -168,7 +182,6 @@ private fun TasksWidgetContent(
     val onSurface = dynamicScheme?.onSurface ?: if (isDark) Color(0xFFE6E1E5) else Color(0xFF1C1B1F)
     val mutedColor = dynamicScheme?.onSurfaceVariant ?: if (isDark) Color(0xFFACA8B3) else Color(0xFF6B6B6B)
 
-    // Círculo sin completar con contraste visible sobre la tarjeta (ya NO blanco sobre blanco)
     val uncheckedCircleBorder = if (isDark) Color(0xFF8A8494) else Color(0xFFB8B4C2)
     val uncheckedCircleBg = if (isDark) Color(0xFF3A3642) else Color(0xFFECEBF2)
 
@@ -219,7 +232,7 @@ private fun TasksWidgetContent(
 
             Spacer(modifier = GlanceModifier.height(10.dp))
 
-            // Tira semanal: cuadros sólidos y un poco más alargados
+            // Tira semanal
             Row(modifier = GlanceModifier.fillMaxWidth()) {
                 weekDays.forEach { date ->
                     val isToday = date == today
@@ -265,7 +278,7 @@ private fun TasksWidgetContent(
 
             Spacer(modifier = GlanceModifier.height(12.dp))
 
-            // Lista de tareas (Hoy + Futuro si está habilitado en configuración)
+            // Lista de tareas
             LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
                 item {
                     Text(
@@ -408,6 +421,13 @@ private fun WidgetTaskRow(
         todayTimes.joinToString(" · ")
     }
 
+    val toggleAction = actionRunCallback<ToggleTaskCompleteAction>(
+        actionParametersOf(
+            KEY_TASK_ID to task.id,
+            KEY_TARGET_DATE to targetDate.toString()
+        )
+    )
+
     Box(
         modifier = GlanceModifier
             .fillMaxWidth()
@@ -421,21 +441,15 @@ private fun WidgetTaskRow(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Círculo: verde con palomita blanca si está completada, o aro visible con relleno sutil si no lo está
+            // Se aplica clickable tanto al Box exterior como al interior para que
+            // al desmarcar la palomita (Text) nunca se pierda el toque.
             Box(
                 modifier = GlanceModifier
-                    .size(22.dp)
-                    .cornerRadius(11.dp)
+                    .size(26.dp)
+                    .cornerRadius(13.dp)
                     .background(ColorProvider(if (isDone) Color(0xFF4CAF50) else uncheckedBorder))
                     .padding(if (isDone) 0.dp else 1.5.dp)
-                    .clickable(
-                        actionRunCallback<ToggleTaskCompleteAction>(
-                            actionParametersOf(
-                                KEY_TASK_ID to task.id,
-                                KEY_TARGET_DATE to targetDate.toString()
-                            )
-                        )
-                    ),
+                    .clickable(toggleAction),
                 contentAlignment = Alignment.Center
             ) {
                 if (isDone) {
@@ -443,16 +457,18 @@ private fun WidgetTaskRow(
                         text = "✓",
                         style = TextStyle(
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             color = ColorProvider(Color.White)
-                        )
+                        ),
+                        modifier = GlanceModifier.clickable(toggleAction)
                     )
                 } else {
                     Box(
                         modifier = GlanceModifier
                             .fillMaxSize()
-                            .cornerRadius(10.dp)
+                            .cornerRadius(11.dp)
                             .background(ColorProvider(uncheckedBg))
+                            .clickable(toggleAction)
                     ) {}
                 }
             }
@@ -533,8 +549,12 @@ class ToggleTaskCompleteAction : ActionCallback {
                 AlarmScheduler.scheduleTaskAlarms(appContext, updated, soundUri)
             }
         }
+
+        // Forzamos la recomposición del estado de Glance de inmediato
+        updateAppWidgetState(appContext, glanceId) { prefs ->
+            prefs[KEY_REFRESH_TICK] = System.currentTimeMillis()
+        }
         TasksWidget().update(appContext, glanceId)
-        requestTasksWidgetUpdate(appContext)
     }
 }
 
@@ -547,20 +567,13 @@ fun requestTasksWidgetUpdate(context: Context) {
     widgetUpdateScope.launch {
         val manager = GlanceAppWidgetManager(appContext)
         val glanceIds = manager.getGlanceIds(TasksWidget::class.java)
+        val now = System.currentTimeMillis()
         val widget = TasksWidget()
         glanceIds.forEach { glanceId ->
-            widget.update(appContext, glanceId)
-        }
-
-        val appWidgetManager = AppWidgetManager.getInstance(appContext)
-        val componentName = ComponentName(appContext, TasksWidgetReceiver::class.java)
-        val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
-        if (appWidgetIds.isNotEmpty()) {
-            val intent = Intent(appContext, TasksWidgetReceiver::class.java).apply {
-                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, appWidgetIds)
+            updateAppWidgetState(appContext, glanceId) { prefs ->
+                prefs[KEY_REFRESH_TICK] = now
             }
-            appContext.sendBroadcast(intent)
+            widget.update(appContext, glanceId)
         }
     }
 }

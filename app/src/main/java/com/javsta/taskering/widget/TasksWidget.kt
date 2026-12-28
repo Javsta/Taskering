@@ -37,6 +37,10 @@ import java.time.LocalDate
 import java.time.format.TextStyle as JavaTextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+import androidx.glance.appwidget.updateAll
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 private val KEY_TASK_ID = ActionParameters.Key<Long>("task_id")
 
@@ -113,6 +117,7 @@ private fun TasksWidgetContent(
     val primaryColor = if (isDark) Color(0xFFD0BCFF) else Color(0xFF6750A4)
     val onSurface = if (isDark) Color(0xFFE6E1E5) else Color(0xFF1C1B1F)
     val mutedColor = if (isDark) Color(0xFF9E9E9E) else Color(0xFF6B6B6B)
+    val locale = if (isEnglish) Locale.ENGLISH else Locale("es", "ES")
 
     Column(
         modifier = GlanceModifier

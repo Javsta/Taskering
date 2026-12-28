@@ -1,6 +1,7 @@
 package com.javsta.taskering.ui.screen3_config
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.javsta.taskering.ui.screen2_cal.DeviceCalendarInfo
 import com.javsta.taskering.ui.screen2_cal.fetchAvailableCalendars
 import com.javsta.taskering.ui.theme.LocalStrings
+import com.javsta.taskering.widget.requestTasksWidgetUpdate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -95,8 +97,7 @@ fun SettingsScreen(
     onSnoozeConfigChanged: (Int, Boolean) -> Unit,
     selectedCalendarIds: MutableList<Long>,
     initializedCalendars: Boolean,
-    onInitCalendars: (List<Long>) -> Unit,
-    onOpenTasksWidgetSettings: () -> Unit = {}
+    onInitCalendars: (List<Long>) -> Unit
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -105,6 +106,7 @@ fun SettingsScreen(
     var showSnoozeDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showCalendarsDialog by remember { mutableStateOf(false) }
+    var showWidgetConfigDialog by remember { mutableStateOf(false) }
 
     val themeSegments = remember(strings) {
         listOf(
@@ -360,15 +362,15 @@ fun SettingsScreen(
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-        // Apartado Widget de tareas (abre pantalla de configuración del widget)
+        // Apartado Configuración de widget (abre ventana de diálogo)
         Text(
-            text = if (strings.isEnglish) "Widgets" else "Widgets",
+            text = "Widgets",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
         )
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(
-            onClick = onOpenTasksWidgetSettings,
+            onClick = { showWidgetConfigDialog = true },
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -376,7 +378,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(if (strings.isEnglish) "Tasks Widget" else "Widget de tareas")
+                Text(if (strings.isEnglish) "Widget settings" else "Configuración de widget")
                 Icon(Icons.Default.ChevronRight, contentDescription = null)
             }
         }
@@ -577,6 +579,96 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCalendarsDialog = false }) {
+                    Text(strings.cancelButton)
+                }
+            }
+        )
+    }
+
+    // Ventana para configurar el Widget
+    if (showWidgetConfigDialog) {
+        val uiPrefs = remember(context) {
+            context.getSharedPreferences("taskering_ui_prefs", Context.MODE_PRIVATE)
+        }
+        var tempShowFuture by remember {
+            mutableStateOf(uiPrefs.getBoolean("widget_tasks_show_future", true))
+        }
+        var tempBgOpacity by remember {
+            mutableIntStateOf(uiPrefs.getInt("widget_tasks_bg_opacity", 100))
+        }
+
+        AlertDialog(
+            onDismissRequest = { showWidgetConfigDialog = false },
+            title = {
+                Text(
+                    text = if (strings.isEnglish) "Widget settings" else "Configuración de widget"
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { tempShowFuture = !tempShowFuture }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (strings.isEnglish) "Show future section" else "Mostrar sección Futuro",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = tempShowFuture,
+                            onCheckedChange = { tempShowFuture = it }
+                        )
+                    }
+
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) "Background opacity" else "Opacidad del fondo",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = "$tempBgOpacity%",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Slider(
+                            value = tempBgOpacity.toFloat(),
+                            onValueChange = { tempBgOpacity = it.toInt() },
+                            valueRange = 0f..100f
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        uiPrefs.edit()
+                            .putBoolean("widget_tasks_show_future", tempShowFuture)
+                            .putInt("widget_tasks_bg_opacity", tempBgOpacity)
+                            .commit()
+                        requestTasksWidgetUpdate(context)
+                        showWidgetConfigDialog = false
+                    }
+                ) {
+                    Text(strings.acceptButton)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWidgetConfigDialog = false }) {
                     Text(strings.cancelButton)
                 }
             }

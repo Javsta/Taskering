@@ -357,6 +357,29 @@ fun SettingsScreen(
                 Icon(Icons.Default.ChevronRight, contentDescription = null)
             }
         }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+
+        // Apartado Widget de tareas (abre pantalla de configuración del widget)
+        Text(
+            text = if (strings.isEnglish) "Widgets" else "Widgets",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = onOpenTasksWidgetSettings,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(if (strings.isEnglish) "Tasks Widget" else "Widget de tareas")
+                Icon(Icons.Default.ChevronRight, contentDescription = null)
+            }
+        }
     }
 
     // Ventana para configurar Posponer recordatorio
@@ -484,43 +507,6 @@ fun SettingsScreen(
             }
         )
     }
-
-    Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onOpenTasksWidgetSettings() },
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (strings.isEnglish) "Tasks Widget" else "Widget de tareas",
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = if (strings.isEnglish) {
-                            "Configure sections and transparency"
-                        } else {
-                            "Configura secciones y transparencia"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
 
     // Ventana para seleccionar Calendarios
     if (showCalendarsDialog) {

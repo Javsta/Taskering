@@ -87,6 +87,13 @@ fun MainAppScaffold(
         mutableIntStateOf(uiPrefs.getInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, 0))
     }
 
+    var widgetShowFuture by remember {
+        mutableStateOf(uiPrefs.getBoolean("widget_tasks_show_future", true))
+    }
+    var widgetBgOpacity by remember {
+        mutableIntStateOf(uiPrefs.getInt("widget_tasks_bg_opacity", 100))
+    }
+
     val selectedCalendarIds = remember { mutableStateListOf<Long>() }
     var initializedCalendars by remember { mutableStateOf(false) }
     val initCalendars: (List<Long>) -> Unit = remember {
@@ -166,6 +173,25 @@ fun MainAppScaffold(
                     firstDayOfWeek = firstDayOfWeek,
                     editTaskIdFromNotification = editTaskIdFromNotification,
                     onEditTaskHandled = onEditTaskHandled
+                )
+                onInitCalendars = initCalendars,
+                    onOpenTasksWidgetSettings = {
+                        navController.navigate("widget_tasks_settings")
+                    }
+            }
+            composable("widget_tasks_settings") {
+                com.javsta.taskering.ui.screen3_config.TasksWidgetSettingsScreen(
+                    showFuture = widgetShowFuture,
+                    onShowFutureChange = { value ->
+                        widgetShowFuture = value
+                        uiPrefs.edit().putBoolean("widget_tasks_show_future", value).apply()
+                    },
+                    bgOpacity = widgetBgOpacity,
+                    onBgOpacityChange = { value ->
+                        widgetBgOpacity = value
+                        uiPrefs.edit().putInt("widget_tasks_bg_opacity", value).apply()
+                    },
+                    onBack = { navController.popBackStack() }
                 )
             }
             composable(BottomNavItem.Calendar.route) {

@@ -166,18 +166,44 @@ fun MainAppScaffold(
                 .statusBarsPadding()
                 .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
-            composable(BottomNavItem.Tasks.route) {
-                TasksScreen(
-                    tasks = tasks,
-                    soundUriString = selectedSoundUri,
-                    firstDayOfWeek = firstDayOfWeek,
-                    editTaskIdFromNotification = editTaskIdFromNotification,
-                    onEditTaskHandled = onEditTaskHandled
-                )
-                onInitCalendars = initCalendars,
+            composable(BottomNavItem.Settings.route) {
+                SettingsScreen(
+                    selectedTheme = themeMode,
+                    onThemeSelected = onThemeChange,
+                    useDynamicColor = useDynamicColor,
+                    onDynamicColorChange = onDynamicColorChange,
+                    selectedFirstDayOfWeek = firstDayOfWeek,
+                    onFirstDayOfWeekSelected = { day ->
+                        firstDayOfWeek = day
+                        uiPrefs.edit().putInt(TaskRepository.KEY_FIRST_DAY_OF_WEEK, day).apply()
+                    },
+                    selectedLanguage = languageMode,
+                    onLanguageSelected = onLanguageChange,
+                    accentColors = accentColors,
+                    selectedAccentIndex = selectedAccentIndex,
+                    onAccentSelected = onAccentSelected,
+                    selectedSoundUri = selectedSoundUri,
+                    onSoundSelected = { uri ->
+                        selectedSoundUri = uri
+                        prefs.edit().putString(KEY_SOUND_URI, uri).apply()
+                    },
+                    selectedSnoozeMinutes = snoozeMinutes,
+                    snoozeShowSheet = snoozeShowSheet,
+                    onSnoozeConfigChanged = { minutes, showSheet ->
+                        snoozeMinutes = minutes
+                        snoozeShowSheet = showSheet
+                        prefs.edit()
+                            .putInt(AlarmActionReceiver.KEY_SNOOZE_MINUTES, minutes)
+                            .putBoolean(AlarmActionReceiver.KEY_SNOOZE_SHOW_SHEET, showSheet)
+                            .apply()
+                    },
+                    selectedCalendarIds = selectedCalendarIds,
+                    initializedCalendars = initializedCalendars,
+                    onInitCalendars = initCalendars,
                     onOpenTasksWidgetSettings = {
                         navController.navigate("widget_tasks_settings")
                     }
+                )
             }
             composable("widget_tasks_settings") {
                 com.javsta.taskering.ui.screen3_config.TasksWidgetSettingsScreen(

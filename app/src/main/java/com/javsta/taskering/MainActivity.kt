@@ -133,11 +133,13 @@ class MainActivity : ComponentActivity() {
                         onThemeChange = {
                             themeMode = it
                             uiPrefs.edit().putInt("theme_mode", it).apply()
-                        },
+                            com.javsta.taskering.widget.requestTasksWidgetUpdate(this@MainActivity)
+                        }, 
                         useDynamicColor = useDynamicColor,
                         onDynamicColorChange = {
                             useDynamicColor = it
                             uiPrefs.edit().putBoolean("use_dynamic_color", it).apply()
+                            com.javsta.taskering.widget.requestTasksWidgetUpdate(this@MainActivity)
                         },
                         languageMode = languageMode,
                         onLanguageChange = {
@@ -149,6 +151,7 @@ class MainActivity : ComponentActivity() {
                         onAccentSelected = {
                             selectedAccentIndex = it
                             uiPrefs.edit().putInt("accent_index", it).apply()
+                            com.javsta.taskering.widget.requestTasksWidgetUpdate(this@MainActivity)
                         },
                         editTaskIdFromNotification = pendingEditTaskId,
                         onEditTaskHandled = { pendingEditTaskId = null }

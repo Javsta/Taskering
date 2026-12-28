@@ -49,6 +49,7 @@ object TaskRepository {
         init(context)
         tasks.add(task)
         saveToDiskAsync(context.applicationContext)
+        com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
     }
 
     fun updateTask(context: Context, updatedTask: Task) {

@@ -542,6 +542,11 @@ class TasksWidgetReceiver : GlanceAppWidgetReceiver() {
 fun requestTasksWidgetUpdate(context: Context) {
     val appContext = context.applicationContext
     widgetUpdateScope.launch {
-        TasksWidget().updateAll(appContext)
+        val manager = androidx.glance.appwidget.GlanceAppWidgetManager(appContext)
+        val glanceIds = manager.getGlanceIds(TasksWidget::class.java)
+        val widget = TasksWidget()
+        glanceIds.forEach { glanceId ->
+            widget.update(appContext, glanceId)
+        }
     }
 }

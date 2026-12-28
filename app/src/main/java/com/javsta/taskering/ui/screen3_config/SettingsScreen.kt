@@ -95,17 +95,8 @@ fun SettingsScreen(
     onSnoozeConfigChanged: (Int, Boolean) -> Unit,
     selectedCalendarIds: MutableList<Long>,
     initializedCalendars: Boolean,
-    onInitCalendars: (List<Long>) -> Unit
-    
-@Composable
-fun SettingsScreen(
-    // ...tus otros parámetros...
-    selectedCalendarIds: MutableList<Long>,
-    initializedCalendars: Boolean,
     onInitCalendars: (List<Long>) -> Unit,
     onOpenTasksWidgetSettings: () -> Unit = {}
-) {
-
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current

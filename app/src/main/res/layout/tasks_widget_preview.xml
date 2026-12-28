@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp"
+    android:background="@android:color/white">
+
+    <!-- Encabezado -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Taskering"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:textColor="#1C1B1F" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Dic 2026"
+            android:textSize="12sp"
+            android:textColor="#6B6B6B" />
+    </LinearLayout>
+
+    <!-- Mini calendario semanal -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="10dp">
+
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="DO\n27" android:textSize="10sp" android:textColor="#6B6B6B" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="LU\n28" android:textSize="10sp" android:textStyle="bold" android:textColor="#FFFFFF" android:background="#6750A4" android:paddingVertical="3dp" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="MA\n29" android:textSize="10sp" android:textColor="#6B6B6B" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="MI\n30" android:textSize="10sp" android:textColor="#6B6B6B" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="JU\n31" android:textSize="10sp" android:textColor="#6B6B6B" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="VI\n1" android:textSize="10sp" android:textColor="#6B6B6B" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="SA\n2" android:textSize="10sp" android:textColor="#6B6B6B" />
+    </LinearLayout>
+
+    <!-- Sección Hoy -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Hoy (2)"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:textColor="#6750A4" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="○  Revisar tareas pendientes     09:00"
+        android:textSize="12sp"
+        android:textColor="#1C1B1F" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="✓  Enviar reporte semanal        11:30"
+        android:textSize="12sp"
+        android:textColor="#6B6B6B" />
+
+    <!-- Sección Futuro -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Futuro (1)"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:textColor="#6750A4" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="○  Planear la semana"
+        android:textSize="12sp"
+        android:textColor="#1C1B1F" />
+
+</LinearLayout>

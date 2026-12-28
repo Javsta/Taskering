@@ -50,9 +50,7 @@ private val widgetUpdateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 class TasksWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        if (TaskRepository.tasks.isEmpty()) {
-            TaskRepository.init(context.applicationContext)
-        }
+        TaskRepository.init(context.applicationContext)
 
         val uiPrefs = context.getSharedPreferences("taskering_ui_prefs", Context.MODE_PRIVATE)
         val showFuture = uiPrefs.getBoolean("widget_tasks_show_future", true)

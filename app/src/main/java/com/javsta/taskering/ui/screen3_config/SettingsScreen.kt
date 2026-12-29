@@ -87,6 +87,8 @@ fun SettingsScreen(
     onFirstDayOfWeekSelected: (Int) -> Unit,
     selectedLanguage: Int,
     onLanguageSelected: (Int) -> Unit,
+    selectedDateFormat: Int,
+    onDateFormatSelected: (Int) -> Unit,
     accentColors: List<Color>,
     selectedAccentIndex: Int,
     onAccentSelected: (Int) -> Unit,
@@ -105,6 +107,7 @@ fun SettingsScreen(
 
     var showSnoozeDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showDateFormatDialog by remember { mutableStateOf(false) }
     var showCalendarsDialog by remember { mutableStateOf(false) }
     var showWidgetConfigDialog by remember { mutableStateOf(false) }
 
@@ -129,6 +132,26 @@ fun SettingsScreen(
             strings.languageSpanish,
             strings.languageEnglish
         )
+    }
+
+    val dateFormatOptions = remember(strings) {
+        val today = java.time.LocalDate.now()
+        val dmy = today.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        val ymd = today.format(java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd"))
+        val mdy = today.format(java.time.format.DateTimeFormatter.ofPattern("MM/dd/yyyy"))
+        if (strings.isEnglish) {
+            listOf(
+                "$dmy (Day/Month/Year)",
+                "$ymd (Year/Month/Day)",
+                "$mdy (Month/Day/Year)"
+            )
+        } else {
+            listOf(
+                "$dmy (Día/Mes/Año)",
+                "$ymd (Año/Mes/Día)",
+                "$mdy (Mes/Día/Año)"
+            )
+        }
     }
 
     var availableCalendars by remember { mutableStateOf<List<DeviceCalendarInfo>>(emptyList()) }
@@ -343,6 +366,25 @@ fun SettingsScreen(
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
+        // Apartado Formato de fecha (abre ventana de diálogo)
+        Text(strings.dateFormatTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { showDateFormatDialog = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(dateFormatOptions.getOrElse(selectedDateFormat) { dateFormatOptions[0] })
+                Icon(Icons.Default.ChevronRight, contentDescription = null)
+            }
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+
         // Apartado Calendarios (abre ventana de diálogo)
         Text(strings.calendarsTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
@@ -504,6 +546,53 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showLanguageDialog = false }) {
+                    Text(strings.cancelButton)
+                }
+            }
+        )
+    }
+
+    // Ventana para seleccionar Formato de fecha
+    if (showDateFormatDialog) {
+        var tempDateFormat by remember { mutableIntStateOf(selectedDateFormat) }
+
+        AlertDialog(
+            onDismissRequest = { showDateFormatDialog = false },
+            title = { Text(strings.dateFormatTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    dateFormatOptions.forEachIndexed { index, label ->
+                        val isSelected = tempDateFormat == index
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { tempDateFormat = index }
+                                .padding(vertical = 6.dp, horizontal = 4.dp)
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { tempDateFormat = index }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDateFormatSelected(tempDateFormat)
+                        showDateFormatDialog = false
+                    }
+                ) {
+                    Text(strings.acceptButton)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDateFormatDialog = false }) {
                     Text(strings.cancelButton)
                 }
             }

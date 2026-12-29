@@ -101,7 +101,12 @@ data class AppStrings(
     val pastTimeError: String,
     val configureTimeFirstError: String,
     //Tema dinamico
-    val dynamicColorLabel: String
+    val dynamicColorLabel: String,
+    // En la clase base / data class de Strings:
+    val dateFormatTitle: String,
+    val dateFormatDMY: String,
+    val dateFormatYMD: String,
+    val dateFormatMDY: String
 )
 
 val SpanishStrings = AppStrings(
@@ -195,7 +200,12 @@ val SpanishStrings = AppStrings(
     pastTimeError = "No pueden configurarse horas pasadas",
     configureTimeFirstError = "Configure una hora",
     //Tema dinamico
-    dynamicColorLabel = "Color dinámico"
+    dynamicColorLabel = "Color dinámico",
+    // En SpanishStrings:
+    dateFormatTitle = "Formato de fecha",
+    dateFormatDMY = "29/12/2026 (Día/Mes/Año)",
+    dateFormatYMD = "2026/12/29 (Año/Mes/Día)",
+    dateFormatMDY = "12/29/2026 (Mes/Día/Año)"
 )
 
 val EnglishStrings = AppStrings(
@@ -289,7 +299,12 @@ val EnglishStrings = AppStrings(
     pastTimeError = "Past times cannot be set",
     configureTimeFirstError = "Please set a time first",
     //Tema dinamico
-    dynamicColorLabel = "Dynamic color"
+    dynamicColorLabel = "Dynamic color",
+    // En EnglishStrings:
+    dateFormatTitle = "Date format",
+    dateFormatDMY = "29/12/2026 (Day/Month/Year)",
+    dateFormatYMD = "2026/12/29 (Year/Month/Day)",
+    dateFormatMDY = "12/29/2026 (Month/Day/Year)"
 )
 
 val LocalStrings = staticCompositionLocalOf { SpanishStrings }

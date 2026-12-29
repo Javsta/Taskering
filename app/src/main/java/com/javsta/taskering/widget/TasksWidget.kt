@@ -81,8 +81,6 @@ class TasksWidget : GlanceAppWidget() {
         TaskRepository.init(appContext)
 
         provideContent {
-            // Al leer refresh_tick dentro de provideContent, Glance recompondrá
-            // TODO el widget cada vez que cambiemos esta clave.
             val prefs = currentState<Preferences>()
             val refreshTick = prefs[KEY_REFRESH_TICK] ?: 0L
 
@@ -93,6 +91,7 @@ class TasksWidget : GlanceAppWidget() {
             val themeMode = uiPrefs.getInt("theme_mode", 0)
             val useDynamicColor = uiPrefs.getBoolean("use_dynamic_color", false)
             val accentIndex = uiPrefs.getInt("accent_index", 0)
+            val dateFormatMode = uiPrefs.getInt("date_format_mode", 0)
             val alpha = bgOpacity / 100f
 
             val systemDark = (appContext.resources.configuration.uiMode and
@@ -148,6 +147,7 @@ class TasksWidget : GlanceAppWidget() {
                     isDark = isDark,
                     useDynamicColor = useDynamicColor,
                     accentIndex = accentIndex,
+                    dateFormatMode = dateFormatMode,
                     refreshTick = refreshTick
                 )
             }
@@ -168,6 +168,7 @@ private fun TasksWidgetContent(
     isDark: Boolean,
     useDynamicColor: Boolean,
     accentIndex: Int,
+    dateFormatMode: Int,
     refreshTick: Long
 ) {
     val dynamicScheme = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -320,6 +321,7 @@ private fun TasksWidgetContent(
                             uncheckedBg = uncheckedCircleBg,
                             textColor = onSurface,
                             mutedColor = mutedColor,
+                            dateFormatMode = dateFormatMode,
                             locale = locale
                         )
                     }
@@ -369,6 +371,7 @@ private fun TasksWidgetContent(
                                 uncheckedBg = uncheckedCircleBg,
                                 textColor = onSurface,
                                 mutedColor = mutedColor,
+                                dateFormatMode = dateFormatMode,
                                 locale = locale
                             )
                         }
@@ -392,6 +395,7 @@ private fun WidgetTaskRow(
     uncheckedBg: Color,
     textColor: Color,
     mutedColor: Color,
+    dateFormatMode: Int,
     locale: Locale
 ) {
     val openEditIntent = Intent(context, MainActivity::class.java).apply {
@@ -403,7 +407,12 @@ private fun WidgetTaskRow(
         val nextSlot = task.reminders
             .filter { it.date.isAfter(today) }
             .minByOrNull { it.date.atTime(it.time) }
-        val dateFormatter = DateTimeFormatter.ofPattern("d MMM", locale)
+        val pattern = when (dateFormatMode) {
+            1 -> "yyyy/MM/dd"
+            2 -> "MM/dd/yyyy"
+            else -> "dd/MM/yyyy"
+        }
+        val dateFormatter = DateTimeFormatter.ofPattern(pattern, locale)
         when {
             nextSlot != null -> "${nextSlot.date.format(dateFormatter)} · ${nextSlot.time.toString().take(5)}"
             task.repeatRule?.isInfinite == true -> {
@@ -446,8 +455,6 @@ private fun WidgetTaskRow(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Se aplica clickable tanto al Box exterior como al interior para que
-            // al desmarcar la palomita (Text) nunca se pierda el toque.
             Box(
                 modifier = GlanceModifier
                     .size(26.dp)
@@ -555,7 +562,6 @@ class ToggleTaskCompleteAction : ActionCallback {
             }
         }
 
-        // Forzamos la recomposición del estado de Glance de inmediato
         updateAppWidgetState(appContext, glanceId) { prefs ->
             prefs[KEY_REFRESH_TICK] = System.currentTimeMillis()
         }

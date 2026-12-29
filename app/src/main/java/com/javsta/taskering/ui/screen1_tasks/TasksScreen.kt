@@ -1631,7 +1631,14 @@ fun RepeatConfigDialog(
     baseDate: LocalDate,
     firstDayOfWeek: Int = 0,
     onDismiss: () -> Unit,
-    onApplyRepeat: (RepeatFrequency, RepeatEndMode, Int, LocalDate?) -> Unit
+    onApplyRepeat: (
+        frequency: RepeatFrequency,
+        mode: RepeatEndMode,
+        eventCount: Int,
+        endDate: LocalDate?,
+        selectedDaysOfWeek: Set<DayOfWeek>,
+        customBaseDate: LocalDate?
+    ) -> Unit
 ) {
     val strings = LocalStrings.current
     var selectedFrequency by remember { mutableStateOf(RepeatFrequency.DAILY) }
@@ -1640,8 +1647,35 @@ fun RepeatConfigDialog(
     var endDate by remember(baseDate) { mutableStateOf(baseDate.plusWeeks(1)) }
     var showEndDateCalendar by remember { mutableStateOf(false) }
 
+    // Días seleccionados para repetición semanal (por defecto el día del recordatorio)
+    var selectedDaysOfWeek by remember(baseDate) {
+        mutableStateOf(setOf(baseDate.dayOfWeek))
+    }
+
+    // Fecha personalizada para repetición mensual o anual
+    var customRepeatDate by remember(baseDate) { mutableStateOf(baseDate) }
+    var showCustomDateCalendar by remember { mutableStateOf(false) }
+
     val dateFormatter = remember(strings.locale) {
         DateTimeFormatter.ofPattern("dd MMM yyyy", strings.locale)
+    }
+    val monthDayFormatter = remember(strings.locale) {
+        DateTimeFormatter.ofPattern("dd MMM", strings.locale)
+    }
+
+    // Orden de los días según la configuración (0 = Domingo, 1 = Lunes)
+    val orderedDays = remember(firstDayOfWeek) {
+        if (firstDayOfWeek == 1) {
+            listOf(
+                DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
+                DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY
+            )
+        } else {
+            listOf(
+                DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY,
+                DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY
+            )
+        }
     }
 
     AlertDialog(
@@ -1673,6 +1707,95 @@ fun RepeatConfigDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(label)
+                    }
+
+                    // Fila de círculos para Por semana
+                    if (freq == RepeatFrequency.WEEKLY && selectedFrequency == RepeatFrequency.WEEKLY) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            orderedDays.forEach { dow ->
+                                val isSelected = selectedDaysOfWeek.contains(dow)
+                                val isSunday = dow == DayOfWeek.SUNDAY
+                                val initial = dow.getDisplayName(TextStyle.NARROW, strings.locale).uppercase()
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isSelected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.surfaceContainerHighest
+                                        )
+                                        .border(
+                                            width = if (isSelected) 0.dp else 1.dp,
+                                            color = if (isSelected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant,
+                                            shape = CircleShape
+                                        )
+                                        .clickable {
+                                            selectedDaysOfWeek = if (isSelected) {
+                                                // Evita dejar 0 días seleccionados
+                                                if (selectedDaysOfWeek.size > 1) selectedDaysOfWeek - dow
+                                                else selectedDaysOfWeek
+                                            } else {
+                                                selectedDaysOfWeek + dow
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = initial,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = when {
+                                            isSelected -> Color.White
+                                            isSunday -> Color(0xFFD32F2F)
+                                            else -> MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Botón de fecha para Por mes
+                    if (freq == RepeatFrequency.MONTHLY && selectedFrequency == RepeatFrequency.MONTHLY) {
+                        OutlinedButton(
+                            onClick = { showCustomDateCalendar = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, bottom = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(customRepeatDate.format(dateFormatter))
+                        }
+                    }
+
+                    // Botón de día y mes para Por año
+                    if (freq == RepeatFrequency.YEARLY && selectedFrequency == RepeatFrequency.YEARLY) {
+                        OutlinedButton(
+                            onClick = { showCustomDateCalendar = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, bottom = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(customRepeatDate.format(monthDayFormatter))
+                        }
                     }
                 }
 
@@ -1761,7 +1884,14 @@ fun RepeatConfigDialog(
             TextButton(
                 onClick = {
                     val count = countText.toIntOrNull()?.coerceIn(1, 365) ?: 1
-                    onApplyRepeat(selectedFrequency, endMode, count, if (endMode == RepeatEndMode.UNTIL_DATE) endDate else null)
+                    onApplyRepeat(
+                        selectedFrequency,
+                        endMode,
+                        count,
+                        if (endMode == RepeatEndMode.UNTIL_DATE) endDate else null,
+                        selectedDaysOfWeek,
+                        if (selectedFrequency == RepeatFrequency.MONTHLY || selectedFrequency == RepeatFrequency.YEARLY) customRepeatDate else null
+                    )
                 }
             ) { Text(strings.applyButton) }
         },
@@ -1779,6 +1909,19 @@ fun RepeatConfigDialog(
             onDateSelected = { picked ->
                 endDate = picked
                 showEndDateCalendar = false
+            }
+        )
+    }
+
+    if (showCustomDateCalendar) {
+        EndDateCalendarDialog(
+            initialDate = customRepeatDate,
+            minDate = LocalDate.now(),
+            firstDayOfWeek = firstDayOfWeek,
+            onDismiss = { showCustomDateCalendar = false },
+            onDateSelected = { picked ->
+                customRepeatDate = picked
+                showCustomDateCalendar = false
             }
         )
     }

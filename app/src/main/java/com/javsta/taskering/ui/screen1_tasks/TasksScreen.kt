@@ -74,6 +74,7 @@ fun TasksScreen(
     tasks: MutableList<Task>,
     soundUriString: String?,
     firstDayOfWeek: Int = 0, // 0 = Domingo, 1 = Lunes
+    dateFormatMode: Int = 0, // 0 = dd/MM/yyyy, 1 = yyyy/MM/dd, 2 = MM/dd/yyyy
     editTaskIdFromNotification: Long? = null,
     onEditTaskHandled: () -> Unit = {}
 ) {
@@ -269,6 +270,7 @@ fun TasksScreen(
                                 hideDate = selectedDate == today,
                                 displayDate = selectedDate,
                                 onlyFutureAfter = null,
+                                dateFormatMode = dateFormatMode,
                                 onCompleteToggle = {
                                     val updated = TaskRepository.toggleTaskCompleteForDate(context, task.id, selectedDate)
                                     if (updated != null) {
@@ -313,6 +315,7 @@ fun TasksScreen(
                                 hideDate = false,
                                 displayDate = null,
                                 onlyFutureAfter = selectedDate,
+                                dateFormatMode = dateFormatMode,
                                 onCompleteToggle = {
                                     val nextFutureDate = if (task.repeatRule?.isInfinite == true) {
                                         task.repeatRule.nextDateAfter(selectedDate)
@@ -357,6 +360,7 @@ fun TasksScreen(
             initialDate = selectedDate,
             initialStep = 1,
             firstDayOfWeek = firstDayOfWeek,
+            dateFormatMode = dateFormatMode,
             onDismiss = { showAddDialog = false },
             onConfirm = { title, slots, repeatRule ->
                 val newTask = Task(title = title, reminders = slots, repeatRule = repeatRule)
@@ -367,12 +371,13 @@ fun TasksScreen(
         )
     }
 
-   editingTask?.let { taskToEdit ->
+    editingTask?.let { taskToEdit ->
         MultiReminderDialog(
             initialTask = taskToEdit,
             initialDate = selectedDate,
             initialStep = editingInitialStep,
             firstDayOfWeek = firstDayOfWeek,
+            dateFormatMode = dateFormatMode,
             onDismiss = { editingTask = null },
             onConfirm = { title, slots, repeatRule ->
                 AlarmScheduler.cancelTaskAlarms(context, taskToEdit)
@@ -381,7 +386,6 @@ fun TasksScreen(
                 val currentDay = LocalDate.now()
                 val nowTime = LocalTime.now()
 
-                // Si la fecha/hora del recordatorio es futura, se reactiva (isDone = false)
                 val normalizedSlots = slots.map { slot ->
                     if (slot.date.atTime(slot.time).isAfter(nowDateTime)) {
                         slot.copy(isDone = false)
@@ -417,7 +421,7 @@ fun TasksScreen(
                 editingTask = null
             }
         )
-    } 
+    }
 }
 
 @Composable
@@ -590,6 +594,7 @@ fun TaskSwipeRow(
     hideDate: Boolean = false,
     displayDate: LocalDate? = null,
     onlyFutureAfter: LocalDate? = null,
+    dateFormatMode: Int = 0,
     onCompleteToggle: () -> Unit,
     onImportantToggle: () -> Unit,
     onEditRequest: () -> Unit,
@@ -599,6 +604,15 @@ fun TaskSwipeRow(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+
+    val dateFormatter = remember(dateFormatMode) {
+        val pattern = when (dateFormatMode) {
+            1 -> "yyyy/MM/dd"
+            2 -> "MM/dd/yyyy"
+            else -> "dd/MM/yyyy"
+        }
+        DateTimeFormatter.ofPattern(pattern)
+    }
 
     val pageBgColor = MaterialTheme.colorScheme.background
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -626,7 +640,6 @@ fun TaskSwipeRow(
             if (infiniteAppliesToDay) {
                 task.completedDates.contains(displayDate) && normalDone
             } else {
-                // El infinito aún no inicia hoy: depende únicamente de los recordatorios normales de hoy
                 dayNormalSlots.isNotEmpty() && normalDone
             }
         }
@@ -798,8 +811,8 @@ fun TaskSwipeRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (isCompletedForRow) TextDecoration.LineThrough else TextDecoration.None
                     )
-                    
-                val summaryText = remember(
+
+                    val summaryText = remember(
                         task.reminders,
                         task.repeatRule,
                         task.completedDates,
@@ -807,6 +820,7 @@ fun TaskSwipeRow(
                         hideDate,
                         displayDate,
                         onlyFutureAfter,
+                        dateFormatMode,
                         doneSlotColor
                     ) {
                         data class DisplayEntry(
@@ -867,14 +881,12 @@ fun TaskSwipeRow(
 
                         val isFutureSection = onlyFutureAfter != null
 
-                       val shown = if (isFutureSection) {
-                            // Infinito más próximo (si existe)
+                        val shown = if (isFutureSection) {
                             val infiniteNext = entries
                                 .filter { it.isInfinite }
                                 .sortedWith(compareBy({ it.date }, { it.time }))
                                 .let { list -> list.firstOrNull { !it.isDone } ?: list.firstOrNull() }
 
-                            // Finitos (no infinitos) en la sección Futuro ordenados por fecha y hora
                             val finiteSorted = entries
                                 .filter { !it.isInfinite }
                                 .sortedWith(compareBy({ it.date }, { it.time }))
@@ -883,8 +895,6 @@ fun TaskSwipeRow(
                                 finiteSorted.isEmpty() -> emptyList()
                                 finiteSorted.size == 1 -> listOf(finiteSorted.first())
                                 else -> {
-                                    // Siempre muestra el primero en Futuro (el siguiente si inició hoy,
-                                    // o el inicial si no inicia hoy) y el último (fecha final).
                                     val first = finiteSorted.first()
                                     val last = finiteSorted.last()
                                     if (first.date == last.date && first.time == last.time) {
@@ -898,11 +908,10 @@ fun TaskSwipeRow(
                             (listOfNotNull(infiniteNext) + finiteToShow)
                                 .sortedWith(compareBy({ it.date }, { it.time }))
                         } else {
-                            // En Hoy / día seleccionado: mostrar hasta 5 ordenados (conservando el infinito)
                             entries
                                 .sortedWith(compareBy({ it.date }, { it.time }))
                                 .take(5)
-                        } 
+                        }
 
                         buildAnnotatedString {
                             shown.forEachIndexed { index, entry ->
@@ -926,7 +935,7 @@ fun TaskSwipeRow(
                                 val label = if (hideDate) {
                                     "%02d:%02d".format(entry.time.hour, entry.time.minute)
                                 } else {
-                                    "${entry.date} %02d:%02d".format(entry.time.hour, entry.time.minute)
+                                    "${entry.date.format(dateFormatter)} %02d:%02d".format(entry.time.hour, entry.time.minute)
                                 }
 
                                 if (entry.isDone) {
@@ -964,7 +973,6 @@ fun TaskSwipeRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-
                 }
                 if (task.isImportant) {
                     Spacer(modifier = Modifier.width(8.dp))
@@ -987,6 +995,7 @@ fun MultiReminderDialog(
     initialDate: LocalDate,
     initialStep: Int = 1,
     firstDayOfWeek: Int = 0,
+    dateFormatMode: Int = 0,
     onDismiss: () -> Unit,
     onConfirm: (String, List<ReminderSlot>, RepeatRule?) -> Unit
 ) {
@@ -994,6 +1003,15 @@ fun MultiReminderDialog(
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    val dateFormatter = remember(dateFormatMode) {
+        val pattern = when (dateFormatMode) {
+            1 -> "yyyy/MM/dd"
+            2 -> "MM/dd/yyyy"
+            else -> "dd/MM/yyyy"
+        }
+        DateTimeFormatter.ofPattern(pattern)
+    }
 
     val singleReminder = remember(initialTask) {
         if (initialTask != null && initialTask.reminders.size == 1) {
@@ -1331,7 +1349,7 @@ fun MultiReminderDialog(
                                             withStyle(SpanStyle(color = Color(0xFFE53935), fontWeight = FontWeight.Bold)) {
                                                 append("∞ ")
                                             }
-                                            append("$nextDate • %02d:%02d".format(infiniteRule.time.hour, infiniteRule.time.minute))
+                                            append("${nextDate.format(dateFormatter)} • %02d:%02d".format(infiniteRule.time.hour, infiniteRule.time.minute))
                                         },
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Medium,
@@ -1372,7 +1390,7 @@ fun MultiReminderDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "${slot.date} • %02d:%02d".format(slot.time.hour, slot.time.minute),
+                                        text = "${slot.date.format(dateFormatter)} • %02d:%02d".format(slot.time.hour, slot.time.minute),
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -1448,7 +1466,7 @@ fun MultiReminderDialog(
         }
     }
 
-   if (showRepeatDialog) {
+    if (showRepeatDialog) {
         val currentMillis = datePickerState.selectedDateMillis ?: System.currentTimeMillis()
         val currentBaseDate = Instant.ofEpochMilli(currentMillis).atZone(ZoneOffset.UTC).toLocalDate()
 
@@ -1461,16 +1479,13 @@ fun MultiReminderDialog(
                 val todayDate = LocalDate.now()
                 val nowTime = LocalTime.now()
 
-                // Fecha efectiva de inicio según la frecuencia elegida
                 val effectiveBaseDate = when (frequency) {
                     RepeatFrequency.MONTHLY, RepeatFrequency.YEARLY -> customBaseDate ?: currentBaseDate
                     else -> currentBaseDate
                 }
 
-                // Helper para saber si una fecha coincide con los días elegidos en WEEKLY
                 val activeDays = if (selectedDaysOfWeek.isEmpty()) setOf(effectiveBaseDate.dayOfWeek) else selectedDaysOfWeek
 
-                // Helper para calcular la siguiente fecha válida a partir de 'from'
                 fun nextValidDate(from: LocalDate): LocalDate {
                     return when (frequency) {
                         RepeatFrequency.WEEKLY -> {
@@ -1496,11 +1511,9 @@ fun MultiReminderDialog(
                     }
                 }
 
-                // Primera fecha válida (>= hoy o >= effectiveBaseDate)
                 var candidate = when (frequency) {
                     RepeatFrequency.WEEKLY -> {
                         var d = effectiveBaseDate
-                        // Si la fecha base ya no tiene un día seleccionado, avanzamos al primero válido
                         while (!activeDays.contains(d.dayOfWeek) || (d == todayDate && time.isBefore(nowTime))) {
                             d = d.plusDays(1)
                         }
@@ -1532,9 +1545,6 @@ fun MultiReminderDialog(
                         val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }
                         val newSlots = ArrayList<ReminderSlot>()
                         val totalSlots = if (frequency == RepeatFrequency.WEEKLY) {
-                            // En semanal por N "eventos" = N ciclos semanales * días seleccionados
-                            // (ej. 3 semanas x [L, M, J] = 9 recordatorios; si hoy es martes,
-                            // semana 1: mié/jue, semana 2: lun/mié/jue, semana 3: lun/mié/jue, semana 4: lun)
                             eventCount * activeDays.size
                         } else {
                             eventCount
@@ -1647,12 +1657,10 @@ fun RepeatConfigDialog(
     var endDate by remember(baseDate) { mutableStateOf(baseDate.plusWeeks(1)) }
     var showEndDateCalendar by remember { mutableStateOf(false) }
 
-    // Días seleccionados para repetición semanal (por defecto el día del recordatorio)
     var selectedDaysOfWeek by remember(baseDate) {
         mutableStateOf(setOf(baseDate.dayOfWeek))
     }
 
-    // Fecha personalizada para repetición mensual o anual
     var customRepeatDate by remember(baseDate) { mutableStateOf(baseDate) }
     var showCustomDateCalendar by remember { mutableStateOf(false) }
 
@@ -1663,7 +1671,6 @@ fun RepeatConfigDialog(
         DateTimeFormatter.ofPattern("dd MMM", strings.locale)
     }
 
-    // Orden de los días según la configuración (0 = Domingo, 1 = Lunes)
     val orderedDays = remember(firstDayOfWeek) {
         if (firstDayOfWeek == 1) {
             listOf(
@@ -1709,7 +1716,6 @@ fun RepeatConfigDialog(
                         Text(label)
                     }
 
-                    // Fila de círculos para Por semana
                     if (freq == RepeatFrequency.WEEKLY && selectedFrequency == RepeatFrequency.WEEKLY) {
                         Row(
                             modifier = Modifier
@@ -1738,7 +1744,6 @@ fun RepeatConfigDialog(
                                         )
                                         .clickable {
                                             selectedDaysOfWeek = if (isSelected) {
-                                                // Evita dejar 0 días seleccionados
                                                 if (selectedDaysOfWeek.size > 1) selectedDaysOfWeek - dow
                                                 else selectedDaysOfWeek
                                             } else {
@@ -1762,7 +1767,6 @@ fun RepeatConfigDialog(
                         }
                     }
 
-                    // Botón de fecha para Por mes
                     if (freq == RepeatFrequency.MONTHLY && selectedFrequency == RepeatFrequency.MONTHLY) {
                         OutlinedButton(
                             onClick = { showCustomDateCalendar = true },
@@ -1780,7 +1784,6 @@ fun RepeatConfigDialog(
                         }
                     }
 
-                    // Botón de día y mes para Por año
                     if (freq == RepeatFrequency.YEARLY && selectedFrequency == RepeatFrequency.YEARLY) {
                         OutlinedButton(
                             onClick = { showCustomDateCalendar = true },

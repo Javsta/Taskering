@@ -100,7 +100,7 @@ data class Task(
     val completedDates: Set<LocalDate> = emptySet(),
     val completedDateTimes: Set<String> = emptySet(), // Formato: "YYYY-MM-DDTHH:mm"
     val repeatRule: RepeatRule? = null, // Compatibilidad con tareas antiguas
-    val repeatRules: List<RepeatRule> = emptyList()
+    val repeatRules: List<RepeatRule> = emptyList(),
     val notes: String = ""
 ) {
     val primaryDate: LocalDate

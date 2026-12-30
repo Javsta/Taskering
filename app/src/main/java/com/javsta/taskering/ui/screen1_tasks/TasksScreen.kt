@@ -764,13 +764,20 @@ fun TaskSwipeRow(
     val offsetX = remember { Animatable(0f) }
     var lastHapticZone by remember { mutableIntStateOf(0) }
 
+    val currentOffset = offsetX.value
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
+            .background(
+                when {
+                    currentOffset < 0f -> importantOrange
+                    currentOffset > 0f -> completeGreen
+                    else -> Color.Transparent
+                }
+            )
     ) {
-        val currentOffset = offsetX.value
-
         // Fondo verde con palomita blanca al deslizar de izquierda a derecha
         if (currentOffset > 0f) {
             Box(
@@ -1165,7 +1172,12 @@ fun MultiReminderDialog(
     var editingSlotId by remember { mutableStateOf<Int?>(singleReminder?.id) }
     val reminderList = remember {
         mutableStateListOf<ReminderSlot>().apply {
-            if (initialTask != null) addAll(initialTask.reminders)
+            if (initialTask != null) {
+                // Si la tarea tiene recordatorios infinitos, no mezclar los slots generados/normales en la edición
+                if (initialTask.allInfiniteRules.isEmpty()) {
+                    addAll(initialTask.reminders)
+                }
+            }
         }
     }
 
@@ -1448,8 +1460,11 @@ fun MultiReminderDialog(
                             }
                         }
 
-                        val extraSlots = reminderList.filterNot { slot ->
-                            repeatRules.any { it.baseDate == slot.date && it.time == slot.time }
+                        // Si hay recordatorios infinitos, solo mostrar los infinitos en la vista de edición/confirmación
+                        val extraSlots = if (repeatRules.isNotEmpty()) {
+                            emptyList()
+                        } else {
+                            reminderList
                         }
                         val totalConfirmedCount = extraSlots.size + repeatRules.size
 
@@ -1555,8 +1570,19 @@ fun MultiReminderDialog(
                     TextButton(
                         onClick = {
                             val millis = datePickerState.selectedDateMillis
-                            val finalSlots = reminderList.toMutableList()
                             val finalRepeatRules = repeatRules.toMutableList()
+                            val finalSlots = if (finalRepeatRules.isNotEmpty()) {
+                                finalRepeatRules.map { rule ->
+                                    val nextDate = if (!rule.baseDate.isBefore(LocalDate.now())) {
+                                        rule.baseDate
+                                    } else {
+                                        rule.nextDateAfter(LocalDate.now().minusDays(1))
+                                    }
+                                    ReminderSlot(date = nextDate, time = rule.time)
+                                }.toMutableList()
+                            } else {
+                                reminderList.toMutableList()
+                            }
 
                             if (singleReminder != null && millis != null && finalSlots.size == 1 && finalRepeatRules.size <= 1) {
                                 val updatedDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()

@@ -113,8 +113,7 @@ data class Task(
 
     fun isInfiniteDone(date: LocalDate, time: LocalTime): Boolean {
         val key = occurrenceKey(date, time)
-        return completedDateTimes.contains(key) ||
-            (completedDateTimes.isEmpty() && completedDates.contains(date))
+        return completedDateTimes.contains(key)
     }
 
     companion object {

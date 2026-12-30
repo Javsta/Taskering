@@ -1325,7 +1325,7 @@ fun MultiReminderDialog(
                             onValueChange = { if (it.length <= maxNotesLength) notes = it },
                             placeholder = {
                                 Text(
-                                    text = if (strings.isEnglish) "Notes" else "Notas",
+                                    text = strings.notesPlaceholder,
                                     color = Color.LightGray
                                 )
                             },

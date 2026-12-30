@@ -19,7 +19,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -41,6 +43,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -52,10 +56,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -72,7 +72,6 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import kotlin.math.roundToInt
-
 
 @Composable
 fun TasksScreen(
@@ -684,6 +683,45 @@ fun TaskSwipeRow(
         label = "checkScale"
     )
 
+    val infId = "inf_symbol"
+    val infDoneId = "inf_symbol_done"
+    val allInlineContent = remember(doneSlotColor, importantRed) {
+        mapOf(
+            infId to InlineTextContent(
+                Placeholder(
+                    width = 14.sp,
+                    height = 14.sp,
+                    placeholderVerticalAlign = PlaceholderVerticalAlign.Center
+                )
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        text = "∞",
+                        color = importantRed,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+            },
+            infDoneId to InlineTextContent(
+                Placeholder(
+                    width = 14.sp,
+                    height = 14.sp,
+                    placeholderVerticalAlign = PlaceholderVerticalAlign.Center
+                )
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        text = "∞",
+                        color = doneSlotColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        )
+    }
+
     val offsetX = remember { Animatable(0f) }
     var lastHapticZone by remember { mutableIntStateOf(0) }
 
@@ -848,7 +886,6 @@ fun TaskSwipeRow(
                             else -> task.reminders
                         }
 
-                        // Agregar las ocurrencias de TODAS las reglas infinitas
                         rules.forEach { rule ->
                             val targetDate = when {
                                 displayDate != null -> {
@@ -872,7 +909,6 @@ fun TaskSwipeRow(
                             }
                         }
 
-                        // Agregar recordatorios normales evitando duplicados con infinitos
                         baseReminders.forEach { slot ->
                             val matchesInf = rules.any { it.matchesDate(slot.date) && it.time == slot.time }
                             if (!matchesInf && entries.none { it.date == slot.date && it.time == slot.time }) {
@@ -892,7 +928,6 @@ fun TaskSwipeRow(
 
                         buildAnnotatedString {
                             if (hideDate) {
-                                // Sección HOY: no repetir fecha, solo horas separadas por ", "
                                 sorted.forEachIndexed { idx, entry ->
                                     if (idx > 0) {
                                         withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
@@ -900,199 +935,71 @@ fun TaskSwipeRow(
                                         }
                                     }
                                     if (entry.isInfinite) {
+                                        appendInlineContent(if (entry.isDone) infDoneId else infId, "∞")
+                                        append(" ")
+                                    }
+                                    val timeLabel = "%02d:%02d".format(entry.time.hour, entry.time.minute)
+                                    withStyle(
+                                        SpanStyle(
+                                            textDecoration = if (entry.isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                            color = if (entry.isDone) doneSlotColor else Color.Black,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    ) {
+                                        append(timeLabel)
+                                    }
+                                }
+                            } else {
+                                val groupedByDate = sorted.groupBy { it.date }.toSortedMap()
+                                val datesToShow = if (isFutureSection) {
+                                    groupedByDate.keys.toList().take(1)
+                                } else {
+                                    groupedByDate.keys.toList()
+                                }
+
+                                datesToShow.forEachIndexed { dIdx, date ->
+                                    if (dIdx > 0) {
+                                        withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
+                                            append(" | ")
+                                        }
+                                    }
+                                    withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
+                                        append("${date.format(dateFormatter)} ")
+                                    }
+                                    val dayEntries = groupedByDate[date].orEmpty()
+                                    dayEntries.forEachIndexed { tIdx, entry ->
+                                        if (tIdx > 0) {
+                                            withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
+                                                append(", ")
+                                            }
+                                        }
+                                        if (entry.isInfinite) {
+                                            appendInlineContent(if (entry.isDone) infDoneId else infId, "∞")
+                                            append(" ")
+                                        }
+                                        val timeLabel = "%02d:%02d".format(entry.time.hour, entry.time.minute)
                                         withStyle(
                                             SpanStyle(
-                                                color = if (entry.isDone) doneSlotColor else importantRed,
-                                                fontWeight = FontWeight.Bold
+                                                textDecoration = if (entry.isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                                color = if (entry.isDone) doneSlotColor else Color.Black,
+                                                fontWeight = FontWeight.Medium
                                             )
-
-                   val infId = "inf_symbol"
-val inlineContent = remember(doneSlotColor, importantRed) {
-    mapOf(
-        infId to InlineTextContent(
-            Placeholder(
-                width = 14.sp,
-                height = 14.sp,
-                placeholderVerticalAlign = PlaceholderVerticalAlign.Center
-            )
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text(
-                    text = "∞",
-                    color = importantRed,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-            }
-        }
-    )
-}
-val infDoneId = "inf_symbol_done"
-val allInlineContent = remember(doneSlotColor, importantRed) {
-    inlineContent + mapOf(
-        infDoneId to InlineTextContent(
-            Placeholder(
-                width = 14.sp,
-                height = 14.sp,
-                placeholderVerticalAlign = PlaceholderVerticalAlign.Center
-            )
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text(
-                    text = "∞",
-                    color = doneSlotColor,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-            }
-        }
-    )
-}
-
-val summaryText = remember(
-    task.reminders,
-    task.repeatRule,
-    task.repeatRules,
-    task.completedDates,
-    task.completedDateTimes,
-    strings,
-    hideDate,
-    displayDate,
-    onlyFutureAfter,
-    dateFormatMode,
-    doneSlotColor
-) {
-    data class DisplayEntry(
-        val date: LocalDate,
-        val time: LocalTime,
-        val isInfinite: Boolean,
-        val isDone: Boolean
-    )
-
-    val entries = mutableListOf<DisplayEntry>()
-    val rules = task.allInfiniteRules
-
-    val baseReminders = when {
-        displayDate != null -> task.reminders.filter { it.date == displayDate }
-        onlyFutureAfter != null -> task.reminders.filter { it.date.isAfter(onlyFutureAfter) }
-        else -> task.reminders
-    }
-
-    rules.forEach { rule ->
-        val targetDate = when {
-            displayDate != null -> {
-                if (rule.matchesDate(displayDate)) displayDate else null
-            }
-            onlyFutureAfter != null -> rule.nextDateAfter(onlyFutureAfter)
-            else -> {
-                if (!rule.baseDate.isBefore(LocalDate.now())) rule.baseDate
-                else rule.nextDateAfter(LocalDate.now().minusDays(1))
-            }
-        }
-        if (targetDate != null && entries.none { it.date == targetDate && it.time == rule.time }) {
-            entries.add(
-                DisplayEntry(
-                    date = targetDate,
-                    time = rule.time,
-                    isInfinite = true,
-                    isDone = task.isInfiniteDone(targetDate, rule.time)
-                )
-            )
-        }
-    }
-
-    baseReminders.forEach { slot ->
-        val matchesInf = rules.any { it.matchesDate(slot.date) && it.time == slot.time }
-        if (!matchesInf && entries.none { it.date == slot.date && it.time == slot.time }) {
-            entries.add(
-                DisplayEntry(
-                    date = slot.date,
-                    time = slot.time,
-                    isInfinite = false,
-                    isDone = slot.isDone
-                )
-            )
-        }
-    }
-
-    val isFutureSection = onlyFutureAfter != null
-    val sorted = entries.sortedWith(compareBy({ it.date }, { it.time }))
-
-    buildAnnotatedString {
-        if (hideDate) {
-            sorted.forEachIndexed { idx, entry ->
-                if (idx > 0) {
-                    withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
-                        append(", ")
-                    }
-                }
-                if (entry.isInfinite) {
-                    appendInlineContent(if (entry.isDone) infDoneId else infId, "∞")
-                    append(" ")
-                }
-                val timeLabel = "%02d:%02d".format(entry.time.hour, entry.time.minute)
-                withStyle(
-                    SpanStyle(
-                        textDecoration = if (entry.isDone) TextDecoration.LineThrough else TextDecoration.None,
-                        color = if (entry.isDone) doneSlotColor else Color.Black,
-                        fontWeight = FontWeight.Medium
-                    )
-                ) {
-                    append(timeLabel)
-                }
-            }
-        } else {
-            val groupedByDate = sorted.groupBy { it.date }.toSortedMap()
-            // En Futuro solo mostrar la fecha más próxima
-            val datesToShow = if (isFutureSection) {
-                groupedByDate.keys.toList().take(1)
-            } else {
-                groupedByDate.keys.toList()
-            }
-
-            datesToShow.forEachIndexed { dIdx, date ->
-                if (dIdx > 0) {
-                    withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
-                        append(" | ")
-                    }
-                }
-                withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
-                    append("${date.format(dateFormatter)} ")
-                }
-                val dayEntries = groupedByDate[date].orEmpty()
-                dayEntries.forEachIndexed { tIdx, entry ->
-                    if (tIdx > 0) {
-                        withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
-                            append(", ")
+                                        ) {
+                                            append(timeLabel)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                    if (entry.isInfinite) {
-                        appendInlineContent(if (entry.isDone) infDoneId else infId, "∞")
-                        append(" ")
-                    }
-                    val timeLabel = "%02d:%02d".format(entry.time.hour, entry.time.minute)
-                    withStyle(
-                        SpanStyle(
-                            textDecoration = if (entry.isDone) TextDecoration.LineThrough else TextDecoration.None,
-                            color = if (entry.isDone) doneSlotColor else Color.Black,
-                            fontWeight = FontWeight.Medium
-                        )
-                    ) {
-                        append(timeLabel)
-                    }
-                }
-            }
-        }
-    }
-}
-Text(
-    text = summaryText,
-    inlineContent = allInlineContent,
-    style = MaterialTheme.typography.labelMedium,
-    color = Color.Black,
-    maxLines = 2,
-    overflow = TextOverflow.Ellipsis
-) 
+                    Text(
+                        text = summaryText,
+                        inlineContent = allInlineContent,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.Black,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 if (task.isImportant) {
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1452,7 +1359,6 @@ fun MultiReminderDialog(
                             Spacer(modifier = Modifier.height(4.dp))
                             HorizontalDivider()
 
-                            // Mostrar TODAS las reglas infinitas
                             repeatRules.forEach { rule ->
                                 val nextDate = if (!rule.baseDate.isBefore(LocalDate.now())) {
                                     rule.baseDate

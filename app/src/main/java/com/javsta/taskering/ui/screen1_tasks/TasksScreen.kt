@@ -1171,15 +1171,18 @@ fun MultiReminderDialog(
     }
     var editingSlotId by remember { mutableStateOf<Int?>(singleReminder?.id) }
     val reminderList = remember {
-        mutableStateListOf<ReminderSlot>().apply {
-            if (initialTask != null) {
-                // Si la tarea tiene recordatorios infinitos, no mezclar los slots generados/normales en la edición
-                if (initialTask.allInfiniteRules.isEmpty()) {
-                    addAll(initialTask.reminders)
-                }
+         mutableStateListOf<ReminderSlot>().apply {
+             if (initialTask != null) {
+                 val rules = initialTask.allInfiniteRules
+                // Solo incluir recordatorios reales (no infinitos); excluir los slots generados por reglas infinitas
+                 addAll(
+                     initialTask.reminders.filterNot { slot ->
+                        rules.any { it.matchesDate(slot.date) && it.time == slot.time }
+                    }
+                )
             }
         }
-    }
+    } 
 
     val effectiveInitialDate = singleReminder?.date
         ?: repeatRules.firstOrNull()?.baseDate
@@ -1460,14 +1463,11 @@ fun MultiReminderDialog(
                             }
                         }
 
-                        // Si hay recordatorios infinitos, solo mostrar los infinitos en la vista de edición/confirmación
-                        val extraSlots = if (repeatRules.isNotEmpty()) {
-                            emptyList()
-                        } else {
-                            reminderList
+                        // Mostrar siempre los recordatorios no infinitos que no dupliquen una regla infinita
+                        val extraSlots = reminderList.filterNot { slot ->
+                            repeatRules.any { it.matchesDate(slot.date) && it.time == slot.time }
                         }
                         val totalConfirmedCount = extraSlots.size + repeatRules.size
-
                         if (totalConfirmedCount > 0) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
@@ -1571,17 +1571,24 @@ fun MultiReminderDialog(
                         onClick = {
                             val millis = datePickerState.selectedDateMillis
                             val finalRepeatRules = repeatRules.toMutableList()
-                            val finalSlots = if (finalRepeatRules.isNotEmpty()) {
-                                finalRepeatRules.map { rule ->
-                                    val nextDate = if (!rule.baseDate.isBefore(LocalDate.now())) {
-                                        rule.baseDate
-                                    } else {
-                                        rule.nextDateAfter(LocalDate.now().minusDays(1))
-                                    }
-                                    ReminderSlot(date = nextDate, time = rule.time)
-                                }.toMutableList()
-                            } else {
-                                reminderList.toMutableList()
+                            val finalSlots = mutableListOf<ReminderSlot>()
+
+                            // 1. Conservar todos los recordatorios no infinitos
+                            val normalSlots = reminderList.filterNot { slot ->
+                                finalRepeatRules.any { it.matchesDate(slot.date) && it.time == slot.time }
+                            }
+                            finalSlots.addAll(normalSlots)
+
+                            // 2. Generar/conservar el próximo slot de cada regla infinita
+                            finalRepeatRules.forEach { rule ->
+                                val nextDate = if (!rule.baseDate.isBefore(LocalDate.now())) {
+                                    rule.baseDate
+                                } else {
+                                    rule.nextDateAfter(LocalDate.now().minusDays(1))
+                                }
+                                if (finalSlots.none { it.date == nextDate && it.time == rule.time }) {
+                                    finalSlots.add(ReminderSlot(date = nextDate, time = rule.time))
+                                }
                             }
 
                             if (singleReminder != null && millis != null && finalSlots.size == 1 && finalRepeatRules.size <= 1) {

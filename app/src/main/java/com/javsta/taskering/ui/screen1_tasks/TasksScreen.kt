@@ -1214,6 +1214,12 @@ fun MultiReminderDialog(
     var title by remember { mutableStateOf(initialTask?.title ?: "") }
     var notes by remember { mutableStateOf(initialTask?.notes ?: "") }
     val maxNotesLength = 250
+    var notesSectionExpanded by remember { mutableStateOf(false) }
+    val notesArrowRotation by animateFloatAsState(
+        targetValue = if (notesSectionExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "notesArrowRotation"
+    )
 
     val repeatRules = remember {
         mutableStateListOf<RepeatRule>().apply {
@@ -1295,7 +1301,7 @@ fun MultiReminderDialog(
                 title = { Text(if (initialTask == null) strings.newTaskTitle else strings.editTaskTitle) },
                 text = {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         OutlinedTextField(
@@ -1320,39 +1326,89 @@ fun MultiReminderDialog(
                                 .focusRequester(focusRequester)
                         )
 
-                        OutlinedTextField(
-                            value = notes,
-                            onValueChange = { if (it.length <= maxNotesLength) notes = it },
-                            placeholder = {
-                                Text(
-                                    text = strings.notesPlaceholder,
-                                    color = Color.LightGray
+                        // Línea central con botón circular desplegable (igual al de la pantalla de tareas)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { notesSectionExpanded = !notesSectionExpanded }
                                 )
-                            },
-                            leadingIcon = {
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            HorizontalDivider(
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp)
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Default.AttachFile,
-                                    contentDescription = null,
-                                    tint = Color.Gray
+                                    imageVector = Icons.Default.ExpandMore,
+                                    contentDescription = if (notesSectionExpanded) "Ocultar notas" else "Mostrar notas",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .graphicsLayer { rotationZ = notesArrowRotation }
                                 )
-                            },
-                            supportingText = {
-                                Text(
-                                    text = "${notes.length}/$maxNotesLength",
-                                    modifier = Modifier.fillMaxWidth(),
-                                    textAlign = TextAlign.End
-                                )
-                            },
-                            maxLines = 4,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color.White,
-                                focusedTextColor = Color.Black,
-                                unfocusedTextColor = Color.Black
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                            }
+                            HorizontalDivider(
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                        }
+
+                        // Cuadro de Notas (oculto por defecto)
+                        AnimatedVisibility(
+                            visible = notesSectionExpanded,
+                            enter = expandVertically(animationSpec = tween(220)),
+                            exit = shrinkVertically(animationSpec = tween(180))
+                        ) {
+                            OutlinedTextField(
+                                value = notes,
+                                onValueChange = { if (it.length <= maxNotesLength) notes = it },
+                                placeholder = {
+                                    Text(
+                                        text = strings.notesPlaceholder,
+                                        color = Color.LightGray
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.AttachFile,
+                                        contentDescription = null,
+                                        tint = Color.Gray
+                                    )
+                                },
+                                supportingText = {
+                                    Text(
+                                        text = "${notes.length}/$maxNotesLength",
+                                        modifier = Modifier.fillMaxWidth(),
+                                        textAlign = TextAlign.End
+                                    )
+                                },
+                                maxLines = 4,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color.White,
+                                    unfocusedContainerColor = Color.White,
+                                    focusedTextColor = Color.Black,
+                                    unfocusedTextColor = Color.Black
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 },
                 confirmButton = {
@@ -1792,19 +1848,41 @@ fun MultiReminderDialog(
 
                 when (mode) {
                     RepeatEndMode.INFINITE -> {
-                        if (reminderList.none { it.date == candidate && it.time == time }) {
-                            reminderList.add(ReminderSlot(date = candidate, time = time))
-                        }
-                        val newRule = RepeatRule(
-                            frequency = frequency,
-                            baseDate = candidate,
-                            time = time,
-                            isInfinite = true
-                        )
-                        if (repeatRules.none { it.frequency == newRule.frequency && it.baseDate == newRule.baseDate && it.time == newRule.time }) {
-                            repeatRules.add(newRule)
+                        if (frequency == RepeatFrequency.WEEKLY) {
+                            activeDays.forEach { targetDow ->
+                                var firstDate = effectiveBaseDate
+                                while (firstDate.dayOfWeek != targetDow || (firstDate == todayDate && time.isBefore(nowTime))) {
+                                    firstDate = firstDate.plusDays(1)
+                                }
+                                if (reminderList.none { it.date == firstDate && it.time == time }) {
+                                    reminderList.add(ReminderSlot(date = firstDate, time = time))
+                                }
+                                val newRule = RepeatRule(
+                                    frequency = frequency,
+                                    baseDate = firstDate,
+                                    time = time,
+                                    isInfinite = true
+                                )
+                                if (repeatRules.none { it.frequency == newRule.frequency && it.baseDate == newRule.baseDate && it.time == newRule.time }) {
+                                    repeatRules.add(newRule)
+                                }
+                            }
+                        } else {
+                            if (reminderList.none { it.date == candidate && it.time == time }) {
+                                reminderList.add(ReminderSlot(date = candidate, time = time))
+                            }
+                            val newRule = RepeatRule(
+                                frequency = frequency,
+                                baseDate = candidate,
+                                time = time,
+                                isInfinite = true
+                            )
+                            if (repeatRules.none { it.frequency == newRule.frequency && it.baseDate == newRule.baseDate && it.time == newRule.time }) {
+                                repeatRules.add(newRule)
+                            }
                         }
                     }
+                    
                     RepeatEndMode.COUNT -> {
                         val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }
                         val newSlots = ArrayList<ReminderSlot>()

@@ -127,11 +127,10 @@ fun TasksScreen(
     val selectedDayTasks by remember(selectedDate) {
         derivedStateOf {
             tasks.filter { task ->
+                val rules = task.allInfiniteRules
                 task.reminders.any { it.date == selectedDate } ||
-                    (task.repeatRule?.isInfinite == true && (
-                        task.repeatRule.matchesDate(selectedDate) ||
-                            task.completedDates.contains(selectedDate)
-                        ))
+                    rules.any { it.matchesDate(selectedDate) } ||
+                    (rules.isNotEmpty() && task.completedDates.contains(selectedDate))
             }
         }
     }
@@ -140,7 +139,7 @@ fun TasksScreen(
         derivedStateOf {
             tasks.filter { task ->
                 task.reminders.any { it.date.isAfter(selectedDate) } ||
-                    (task.repeatRule?.isInfinite == true && task.repeatRule.nextDateAfter(selectedDate).isAfter(selectedDate))
+                    task.allInfiniteRules.any { it.nextDateAfter(selectedDate).isAfter(selectedDate) }
             }
         }
     }
@@ -317,13 +316,13 @@ fun TasksScreen(
                                 onlyFutureAfter = selectedDate,
                                 dateFormatMode = dateFormatMode,
                                 onCompleteToggle = {
-                                    val nextFutureDate = if (task.repeatRule?.isInfinite == true) {
-                                        task.repeatRule.nextDateAfter(selectedDate)
-                                    } else {
-                                        task.reminders
-                                            .filter { it.date.isAfter(selectedDate) }
-                                            .minOfOrNull { it.date }
-                                    }
+                                    val nextInfiniteDate = task.allInfiniteRules
+                                        .map { it.nextDateAfter(selectedDate) }
+                                        .minOrNull()
+                                    val nextFiniteDate = task.reminders
+                                        .filter { it.date.isAfter(selectedDate) }
+                                        .minOfOrNull { it.date }
+                                    val nextFutureDate = listOfNotNull(nextInfiniteDate, nextFiniteDate).minOrNull()
                                     val updated = if (nextFutureDate != null) {
                                         TaskRepository.toggleTaskCompleteForDate(context, task.id, nextFutureDate)
                                     } else {
@@ -362,8 +361,13 @@ fun TasksScreen(
             firstDayOfWeek = firstDayOfWeek,
             dateFormatMode = dateFormatMode,
             onDismiss = { showAddDialog = false },
-            onConfirm = { title, slots, repeatRule ->
-                val newTask = Task(title = title, reminders = slots, repeatRule = repeatRule)
+            onConfirm = { title, slots, repeatRules ->
+                val newTask = Task(
+                    title = title,
+                    reminders = slots,
+                    repeatRule = repeatRules.firstOrNull(),
+                    repeatRules = repeatRules
+                )
                 TaskRepository.addTask(context, newTask)
                 AlarmScheduler.scheduleTaskAlarms(context, newTask, soundUriString, strings.isEnglish)
                 showAddDialog = false
@@ -379,7 +383,7 @@ fun TasksScreen(
             firstDayOfWeek = firstDayOfWeek,
             dateFormatMode = dateFormatMode,
             onDismiss = { editingTask = null },
-            onConfirm = { title, slots, repeatRule ->
+            onConfirm = { title, slots, repeatRules ->
                 AlarmScheduler.cancelTaskAlarms(context, taskToEdit)
 
                 val nowDateTime = LocalDateTime.now()
@@ -394,25 +398,28 @@ fun TasksScreen(
                     }
                 }
 
-                val updatedCompletedDates = if (
-                    repeatRule?.isInfinite == true &&
-                    taskToEdit.completedDates.contains(currentDay) &&
-                    repeatRule.matchesDate(currentDay) &&
-                    repeatRule.time.isAfter(nowTime)
-                ) {
+                val keysToRemove = repeatRules
+                    .filter { it.isInfinite && it.matchesDate(currentDay) && it.time.isAfter(nowTime) }
+                    .map { Task.occurrenceKey(currentDay, it.time) }
+                    .toSet()
+
+                val updatedCompletedDateTimes = taskToEdit.completedDateTimes - keysToRemove
+                val updatedCompletedDates = if (keysToRemove.isNotEmpty()) {
                     taskToEdit.completedDates - currentDay
                 } else {
                     taskToEdit.completedDates
                 }
 
-                val hasPendingFuture = normalizedSlots.any { !it.isDone } || repeatRule?.isInfinite == true
+                val hasPendingFuture = normalizedSlots.any { !it.isDone } || repeatRules.any { it.isInfinite }
                 val updated = taskToEdit.copy(
                     title = title,
                     reminders = normalizedSlots,
-                    repeatRule = repeatRule,
+                    repeatRule = repeatRules.firstOrNull(),
+                    repeatRules = repeatRules,
                     isCompleted = if (hasPendingFuture) false else taskToEdit.isCompleted,
                     completedDate = if (hasPendingFuture) null else taskToEdit.completedDate,
-                    completedDates = updatedCompletedDates
+                    completedDates = updatedCompletedDates,
+                    completedDateTimes = updatedCompletedDateTimes
                 )
                 TaskRepository.updateTask(context, updated)
                 if (!updated.isCompleted) {
@@ -443,11 +450,10 @@ fun WeeklyStripHeader(
         derivedStateOf {
             weekDays.associateWith { date ->
                 tasks.count { task ->
+                    val rules = task.allInfiniteRules
                     task.reminders.any { it.date == date } ||
-                        (task.repeatRule?.isInfinite == true && (
-                            task.repeatRule.matchesDate(date) ||
-                                task.completedDates.contains(date)
-                            ))
+                        rules.any { it.matchesDate(date) } ||
+                        (rules.isNotEmpty() && task.completedDates.contains(date))
                 }
             }
         }
@@ -615,7 +621,6 @@ fun TaskSwipeRow(
     }
 
     val pageBgColor = MaterialTheme.colorScheme.background
-    val primaryColor = MaterialTheme.colorScheme.primary
     val importantRed = Color(0xFFE53935)
     val deleteRed = Color(0xFFD32F2F)
     val editBlue = Color(0xFF1976D2)
@@ -628,31 +633,28 @@ fun TaskSwipeRow(
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
 
-    val isCompletedForRow = when {
-        task.repeatRule?.isInfinite == true && displayDate != null -> {
-            val rule = task.repeatRule
-            val infiniteAppliesToDay = rule.matchesDate(displayDate)
-            val dayNormalSlots = task.reminders.filter { slot ->
-                slot.date == displayDate && !(infiniteAppliesToDay && slot.time == rule.time)
-            }
-            val normalDone = dayNormalSlots.isEmpty() || dayNormalSlots.all { it.isDone }
+    val infiniteRules = task.allInfiniteRules
 
-            if (infiniteAppliesToDay) {
-                task.completedDates.contains(displayDate) && normalDone
-            } else {
-                dayNormalSlots.isNotEmpty() && normalDone
-            }
-        }
+    val isCompletedForRow = when {
         displayDate != null -> {
-            val daySlots = task.reminders.filter { it.date == displayDate }
-            daySlots.isNotEmpty() && daySlots.all { it.isDone }
+            val matchingRules = infiniteRules.filter { it.matchesDate(displayDate) }
+            val infDone = matchingRules.all { task.isInfiniteDone(displayDate, it.time) }
+            val dayNormalSlots = task.reminders.filter { slot ->
+                slot.date == displayDate && matchingRules.none { it.time == slot.time }
+            }
+            val normalDone = dayNormalSlots.all { it.isDone }
+            (matchingRules.isNotEmpty() || dayNormalSlots.isNotEmpty()) && infDone && normalDone
         }
         onlyFutureAfter != null -> {
             val futureSlots = task.reminders.filter { it.date.isAfter(onlyFutureAfter) }
-            futureSlots.isNotEmpty() && futureSlots.all { it.isDone }
+            val nextInfDates = infiniteRules.map { it.nextDateAfter(onlyFutureAfter) to it.time }
+            val infDone = nextInfDates.all { (d, t) -> task.isInfiniteDone(d, t) }
+            val normalDone = futureSlots.all { it.isDone }
+            (futureSlots.isNotEmpty() || nextInfDates.isNotEmpty()) && infDone && normalDone
         }
         else -> task.isCompleted
     }
+
     val checkBgColor by animateColorAsState(
         targetValue = if (isCompletedForRow) completeGreen else pageBgColor,
         animationSpec = tween(durationMillis = 200),
@@ -815,7 +817,9 @@ fun TaskSwipeRow(
                     val summaryText = remember(
                         task.reminders,
                         task.repeatRule,
+                        task.repeatRules,
                         task.completedDates,
+                        task.completedDateTimes,
                         strings,
                         hideDate,
                         displayDate,
@@ -831,7 +835,7 @@ fun TaskSwipeRow(
                         )
 
                         val entries = mutableListOf<DisplayEntry>()
-                        val rule = task.repeatRule?.takeIf { it.isInfinite }
+                        val rules = task.allInfiniteRules
 
                         val baseReminders = when {
                             displayDate != null -> task.reminders.filter { it.date == displayDate }
@@ -839,12 +843,11 @@ fun TaskSwipeRow(
                             else -> task.reminders
                         }
 
-                        if (rule != null) {
+                        // Agregar las ocurrencias de TODAS las reglas infinitas
+                        rules.forEach { rule ->
                             val targetDate = when {
                                 displayDate != null -> {
-                                    if (rule.matchesDate(displayDate) || task.completedDates.contains(displayDate)) {
-                                        displayDate
-                                    } else null
+                                    if (rule.matchesDate(displayDate)) displayDate else null
                                 }
                                 onlyFutureAfter != null -> rule.nextDateAfter(onlyFutureAfter)
                                 else -> {
@@ -852,27 +855,27 @@ fun TaskSwipeRow(
                                     else rule.nextDateAfter(LocalDate.now().minusDays(1))
                                 }
                             }
-                            if (targetDate != null) {
+                            if (targetDate != null && entries.none { it.date == targetDate && it.time == rule.time }) {
                                 entries.add(
                                     DisplayEntry(
                                         date = targetDate,
                                         time = rule.time,
                                         isInfinite = true,
-                                        isDone = task.completedDates.contains(targetDate)
+                                        isDone = task.isInfiniteDone(targetDate, rule.time)
                                     )
                                 )
                             }
                         }
 
+                        // Agregar recordatorios normales evitando duplicados con infinitos
                         baseReminders.forEach { slot ->
-                            val duplicatesInfinite = rule != null &&
-                                entries.any { it.isInfinite && it.date == slot.date && it.time == slot.time }
-                            if (!duplicatesInfinite) {
+                            val matchesInf = rules.any { it.matchesDate(slot.date) && it.time == slot.time }
+                            if (!matchesInf && entries.none { it.date == slot.date && it.time == slot.time }) {
                                 entries.add(
                                     DisplayEntry(
                                         date = slot.date,
                                         time = slot.time,
-                                        isInfinite = rule != null && slot.time == rule.time && rule.matchesDate(slot.date),
+                                        isInfinite = false,
                                         isDone = slot.isDone
                                     )
                                 )
@@ -880,88 +883,89 @@ fun TaskSwipeRow(
                         }
 
                         val isFutureSection = onlyFutureAfter != null
-
-                        val shown = if (isFutureSection) {
-                            val infiniteNext = entries
-                                .filter { it.isInfinite }
-                                .sortedWith(compareBy({ it.date }, { it.time }))
-                                .let { list -> list.firstOrNull { !it.isDone } ?: list.firstOrNull() }
-
-                            val finiteSorted = entries
-                                .filter { !it.isInfinite }
-                                .sortedWith(compareBy({ it.date }, { it.time }))
-
-                            val finiteToShow = when {
-                                finiteSorted.isEmpty() -> emptyList()
-                                finiteSorted.size == 1 -> listOf(finiteSorted.first())
-                                else -> {
-                                    val first = finiteSorted.first()
-                                    val last = finiteSorted.last()
-                                    if (first.date == last.date && first.time == last.time) {
-                                        listOf(first)
-                                    } else {
-                                        listOf(first, last)
-                                    }
-                                }
-                            }
-
-                            (listOfNotNull(infiniteNext) + finiteToShow)
-                                .sortedWith(compareBy({ it.date }, { it.time }))
-                        } else {
-                            entries
-                                .sortedWith(compareBy({ it.date }, { it.time }))
-                                .take(5)
-                        }
+                        val sorted = entries.sortedWith(compareBy({ it.date }, { it.time }))
 
                         buildAnnotatedString {
-                            shown.forEachIndexed { index, entry ->
-                                if (index > 0) {
+                            if (hideDate) {
+                                // Sección HOY: no repetir fecha, solo horas separadas por ", "
+                                sorted.forEachIndexed { idx, entry ->
+                                    if (idx > 0) {
+                                        withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
+                                            append(", ")
+                                        }
+                                    }
+                                    if (entry.isInfinite) {
+                                        withStyle(
+                                            SpanStyle(
+                                                color = if (entry.isDone) doneSlotColor else importantRed,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        ) {
+                                            append("∞ ")
+                                        }
+                                    }
+                                    val timeLabel = "%02d:%02d".format(entry.time.hour, entry.time.minute)
+                                    withStyle(
+                                        SpanStyle(
+                                            textDecoration = if (entry.isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                            color = if (entry.isDone) doneSlotColor else Color.Black,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    ) {
+                                        append(timeLabel)
+                                    }
+                                }
+                            } else {
+                                // Agrupar por fecha: si hay varias horas en la misma fecha, poner la fecha 1 vez y separar horas con ", "
+                                val groupedByDate = sorted.groupBy { it.date }.toSortedMap()
+                                val datesToShow = if (isFutureSection) {
+                                    groupedByDate.keys.toList().take(4)
+                                } else {
+                                    groupedByDate.keys.toList()
+                                }
+
+                                datesToShow.forEachIndexed { dIdx, date ->
+                                    if (dIdx > 0) {
+                                        withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
+                                            append(" | ")
+                                        }
+                                    }
                                     withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
-                                        append(" | ")
+                                        append("${date.format(dateFormatter)} ")
+                                    }
+                                    val dayEntries = groupedByDate[date].orEmpty()
+                                    dayEntries.forEachIndexed { tIdx, entry ->
+                                        if (tIdx > 0) {
+                                            withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
+                                                append(", ")
+                                            }
+                                        }
+                                        if (entry.isInfinite) {
+                                            withStyle(
+                                                SpanStyle(
+                                                    color = if (entry.isDone) doneSlotColor else importantRed,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            ) {
+                                                append("∞ ")
+                                            }
+                                        }
+                                        val timeLabel = "%02d:%02d".format(entry.time.hour, entry.time.minute)
+                                        withStyle(
+                                            SpanStyle(
+                                                textDecoration = if (entry.isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                                color = if (entry.isDone) doneSlotColor else Color.Black,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        ) {
+                                            append(timeLabel)
+                                        }
                                     }
                                 }
-
-                                if (entry.isInfinite) {
-                                    withStyle(
-                                        SpanStyle(
-                                            color = if (entry.isDone) doneSlotColor else importantRed,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    ) {
-                                        append("∞ ")
+                                if (isFutureSection && groupedByDate.size > datesToShow.size) {
+                                    withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
+                                        append(" (+${groupedByDate.size - datesToShow.size})")
                                     }
-                                }
-
-                                val label = if (hideDate) {
-                                    "%02d:%02d".format(entry.time.hour, entry.time.minute)
-                                } else {
-                                    "${entry.date.format(dateFormatter)} %02d:%02d".format(entry.time.hour, entry.time.minute)
-                                }
-
-                                if (entry.isDone) {
-                                    withStyle(
-                                        SpanStyle(
-                                            textDecoration = TextDecoration.LineThrough,
-                                            color = doneSlotColor,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    ) {
-                                        append(label)
-                                    }
-                                } else {
-                                    withStyle(
-                                        SpanStyle(
-                                            color = Color.Black,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    ) {
-                                        append(label)
-                                    }
-                                }
-                            }
-                            if (!isFutureSection && entries.size > 5) {
-                                withStyle(SpanStyle(color = Color.Black, fontWeight = FontWeight.Medium)) {
-                                    append(" (+${entries.size - 5})")
                                 }
                             }
                         }
@@ -997,7 +1001,7 @@ fun MultiReminderDialog(
     firstDayOfWeek: Int = 0,
     dateFormatMode: Int = 0,
     onDismiss: () -> Unit,
-    onConfirm: (String, List<ReminderSlot>, RepeatRule?) -> Unit
+    onConfirm: (String, List<ReminderSlot>, List<RepeatRule>) -> Unit
 ) {
     val strings = LocalStrings.current
     val focusRequester = remember { FocusRequester() }
@@ -1014,7 +1018,7 @@ fun MultiReminderDialog(
     }
 
     val singleReminder = remember(initialTask) {
-        if (initialTask != null && initialTask.reminders.size == 1) {
+        if (initialTask != null && initialTask.reminders.size == 1 && initialTask.allInfiniteRules.size <= 1) {
             initialTask.reminders.first()
         } else {
             null
@@ -1025,7 +1029,11 @@ fun MultiReminderDialog(
     var showRepeatDialog by remember { mutableStateOf(false) }
     var validationErrorMessage by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf(initialTask?.title ?: "") }
-    var repeatRule by remember { mutableStateOf(initialTask?.repeatRule) }
+    val repeatRules = remember {
+        mutableStateListOf<RepeatRule>().apply {
+            if (initialTask != null) addAll(initialTask.allInfiniteRules)
+        }
+    }
     var editingSlotId by remember { mutableStateOf<Int?>(singleReminder?.id) }
     val reminderList = remember {
         mutableStateListOf<ReminderSlot>().apply {
@@ -1034,7 +1042,7 @@ fun MultiReminderDialog(
     }
 
     val effectiveInitialDate = singleReminder?.date
-        ?: initialTask?.repeatRule?.takeIf { it.isInfinite }?.baseDate
+        ?: repeatRules.firstOrNull()?.baseDate
         ?: initialDate
     val initialMillis = remember(effectiveInitialDate) {
         effectiveInitialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -1044,14 +1052,14 @@ fun MultiReminderDialog(
     var initialHour by remember {
         mutableIntStateOf(
             singleReminder?.time?.hour
-                ?: initialTask?.repeatRule?.takeIf { it.isInfinite }?.time?.hour
+                ?: repeatRules.firstOrNull()?.time?.hour
                 ?: 0
         )
     }
     var initialMinute by remember {
         mutableIntStateOf(
             singleReminder?.time?.minute
-                ?: initialTask?.repeatRule?.takeIf { it.isInfinite }?.time?.minute
+                ?: repeatRules.firstOrNull()?.time?.minute
                 ?: 0
         )
     }
@@ -1190,7 +1198,7 @@ fun MultiReminderDialog(
 
                         FilledTonalButton(
                             onClick = {
-                                if (!hasConfiguredTime && reminderList.isEmpty() && repeatRule == null) {
+                                if (!hasConfiguredTime && reminderList.isEmpty() && repeatRules.isEmpty()) {
                                     validationErrorMessage = strings.configureTimeFirstError
                                 } else {
                                     val millis = datePickerState.selectedDateMillis ?: return@FilledTonalButton
@@ -1226,10 +1234,10 @@ fun MultiReminderDialog(
                         ) {
                             OutlinedButton(
                                 onClick = {
-                                    if (!hasConfiguredTime && reminderList.isEmpty() && repeatRule == null) {
+                                    if (!hasConfiguredTime && reminderList.isEmpty() && repeatRules.isEmpty()) {
                                         validationErrorMessage = strings.configureTimeFirstError
                                     } else {
-                                        if (reminderList.isEmpty() && repeatRule == null) {
+                                        if (reminderList.isEmpty() && repeatRules.isEmpty()) {
                                             val millis = datePickerState.selectedDateMillis ?: return@OutlinedButton
                                             val d = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
                                             val t = LocalTime.of(timePickerState.hour, timePickerState.minute)
@@ -1269,7 +1277,7 @@ fun MultiReminderDialog(
 
                             Button(
                                 onClick = {
-                                    if (!hasConfiguredTime && reminderList.isEmpty() && repeatRule == null) {
+                                    if (!hasConfiguredTime && reminderList.isEmpty() && repeatRules.isEmpty()) {
                                         validationErrorMessage = strings.configureTimeFirstError
                                     } else {
                                         val millis = datePickerState.selectedDateMillis ?: return@Button
@@ -1312,13 +1320,10 @@ fun MultiReminderDialog(
                             }
                         }
 
-                        val infiniteRule = repeatRule?.takeIf { it.isInfinite }
-                        val extraSlots = if (infiniteRule != null) {
-                            reminderList.filterNot { it.date == infiniteRule.baseDate && it.time == infiniteRule.time }
-                        } else {
-                            reminderList
+                        val extraSlots = reminderList.filterNot { slot ->
+                            repeatRules.any { it.baseDate == slot.date && it.time == slot.time }
                         }
-                        val totalConfirmedCount = extraSlots.size + if (infiniteRule != null) 1 else 0
+                        val totalConfirmedCount = extraSlots.size + repeatRules.size
 
                         if (totalConfirmedCount > 0) {
                             Spacer(modifier = Modifier.height(8.dp))
@@ -1331,11 +1336,12 @@ fun MultiReminderDialog(
                             Spacer(modifier = Modifier.height(4.dp))
                             HorizontalDivider()
 
-                            if (infiniteRule != null) {
-                                val nextDate = if (!infiniteRule.baseDate.isBefore(LocalDate.now())) {
-                                    infiniteRule.baseDate
+                            // Mostrar TODAS las reglas infinitas
+                            repeatRules.forEach { rule ->
+                                val nextDate = if (!rule.baseDate.isBefore(LocalDate.now())) {
+                                    rule.baseDate
                                 } else {
-                                    infiniteRule.nextDateAfter(LocalDate.now().minusDays(1))
+                                    rule.nextDateAfter(LocalDate.now().minusDays(1))
                                 }
                                 Row(
                                     modifier = Modifier
@@ -1349,7 +1355,7 @@ fun MultiReminderDialog(
                                             withStyle(SpanStyle(color = Color(0xFFE53935), fontWeight = FontWeight.Bold)) {
                                                 append("∞ ")
                                             }
-                                            append("${nextDate.format(dateFormatter)} • %02d:%02d".format(infiniteRule.time.hour, infiniteRule.time.minute))
+                                            append("${nextDate.format(dateFormatter)} • %02d:%02d".format(rule.time.hour, rule.time.minute))
                                         },
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Medium,
@@ -1358,8 +1364,8 @@ fun MultiReminderDialog(
                                     )
                                     IconButton(
                                         onClick = {
-                                            repeatRule = null
-                                            reminderList.removeAll { it.date == infiniteRule.baseDate && it.time == infiniteRule.time }
+                                            repeatRules.remove(rule)
+                                            reminderList.removeAll { it.date == rule.baseDate && it.time == rule.time }
                                         },
                                         modifier = Modifier.size(28.dp)
                                     ) {
@@ -1423,17 +1429,17 @@ fun MultiReminderDialog(
                         onClick = {
                             val millis = datePickerState.selectedDateMillis
                             val finalSlots = reminderList.toMutableList()
-                            var finalRepeatRule = repeatRule
+                            val finalRepeatRules = repeatRules.toMutableList()
 
-                            if (singleReminder != null && millis != null && finalSlots.size == 1) {
+                            if (singleReminder != null && millis != null && finalSlots.size == 1 && finalRepeatRules.size <= 1) {
                                 val updatedDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
                                 val updatedTime = LocalTime.of(timePickerState.hour, timePickerState.minute)
                                 finalSlots[0] = finalSlots[0].copy(
                                     date = updatedDate,
                                     time = updatedTime
                                 )
-                                if (finalRepeatRule?.isInfinite == true) {
-                                    finalRepeatRule = finalRepeatRule.copy(
+                                if (finalRepeatRules.size == 1) {
+                                    finalRepeatRules[0] = finalRepeatRules[0].copy(
                                         baseDate = updatedDate,
                                         time = updatedTime
                                     )
@@ -1442,16 +1448,10 @@ fun MultiReminderDialog(
                                 val currentD = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
                                 val currentT = LocalTime.of(timePickerState.hour, timePickerState.minute)
                                 finalSlots.add(ReminderSlot(date = currentD, time = currentT))
-                                if (finalRepeatRule?.isInfinite == true) {
-                                    finalRepeatRule = finalRepeatRule.copy(
-                                        baseDate = currentD,
-                                        time = currentT
-                                    )
-                                }
                             }
 
                             if (title.isNotBlank() && finalSlots.isNotEmpty()) {
-                                onConfirm(title, finalSlots, finalRepeatRule)
+                                onConfirm(title, finalSlots, finalRepeatRules)
                             }
                         }
                     ) { Text(strings.saveButton) }
@@ -1534,12 +1534,15 @@ fun MultiReminderDialog(
                         if (reminderList.none { it.date == candidate && it.time == time }) {
                             reminderList.add(ReminderSlot(date = candidate, time = time))
                         }
-                        repeatRule = RepeatRule(
+                        val newRule = RepeatRule(
                             frequency = frequency,
                             baseDate = candidate,
                             time = time,
                             isInfinite = true
                         )
+                        if (repeatRules.none { it.frequency == newRule.frequency && it.baseDate == newRule.baseDate && it.time == newRule.time }) {
+                            repeatRules.add(newRule)
+                        }
                     }
                     RepeatEndMode.COUNT -> {
                         val existingKeys = reminderList.mapTo(HashSet()) { it.date to it.time }

@@ -397,6 +397,7 @@ fun TasksScreen(
             onConfirm = { title, slots, repeatRules ->
                 val newTask = Task(
                     title = title,
+                    notes = notes,
                     reminders = slots,
                     repeatRule = repeatRules.firstOrNull(),
                     repeatRules = repeatRules
@@ -446,6 +447,7 @@ fun TasksScreen(
                 val hasPendingFuture = normalizedSlots.any { !it.isDone } || repeatRules.any { it.isInfinite }
                 val updated = taskToEdit.copy(
                     title = title,
+                    notes = notes,
                     reminders = normalizedSlots,
                     repeatRule = repeatRules.firstOrNull(),
                     repeatRules = repeatRules,

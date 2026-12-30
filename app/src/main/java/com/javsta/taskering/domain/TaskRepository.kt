@@ -85,6 +85,10 @@ object TaskRepository {
         return updated
     }
 
+    /**
+     * Completa TODOS los recordatorios (normales e infinitos) de la fecha indicada.
+     * Usado por el gesto de deslizar de izquierda a derecha.
+     */
     fun completeTaskForDate(
         context: Context,
         taskId: Long,
@@ -98,11 +102,18 @@ object TaskRepository {
         val infiniteRules = task.allInfiniteRules
         val matchingRules = infiniteRules.filter { it.matchesDate(date) }
 
+        val updatedReminders = task.reminders.map { slot ->
+            if (slot.date == date) slot.copy(isDone = true) else slot
+        }.toMutableList()
+
         val updated = if (infiniteRules.isNotEmpty()) {
-            val updatedReminders = task.reminders.map { slot ->
-                if (slot.date == date) slot.copy(isDone = true) else slot
-            }
             val newKeys = matchingRules.map { Task.occurrenceKey(date, it.time) }
+            matchingRules.forEach { rule ->
+                val nextDate = rule.nextDateAfter(date)
+                if (updatedReminders.none { it.date == nextDate && it.time == rule.time }) {
+                    updatedReminders.add(ReminderSlot(date = nextDate, time = rule.time))
+                }
+            }
             task.copy(
                 isCompleted = false,
                 reminders = updatedReminders,
@@ -110,9 +121,6 @@ object TaskRepository {
                 completedDates = if (matchingRules.isNotEmpty()) task.completedDates + date else task.completedDates
             )
         } else {
-            val updatedReminders = task.reminders.map { slot ->
-                if (slot.date == date) slot.copy(isDone = true) else slot
-            }
             val allDone = updatedReminders.isNotEmpty() && updatedReminders.all { it.isDone }
             task.copy(
                 reminders = updatedReminders,
@@ -158,7 +166,7 @@ object TaskRepository {
                     time = rule.time,
                     isInfinite = true,
                     rule = rule,
-                    isDone = task.isInfiniteDone(date, rule.time)
+                    isDone = task.completedDateTimes.contains(Task.occurrenceKey(date, rule.time))
                 )
             )
         }
@@ -221,7 +229,6 @@ object TaskRepository {
                 completedDateTimes = updatedCompletedDateTimes
             )
         } else {
-            // Todos estaban cumplidos -> desmarcar todos los de ese día
             val infiniteKeysForDate = matchingRules.map { Task.occurrenceKey(date, it.time) }.toSet()
             val updatedReminders = task.reminders.map { slot ->
                 if (slot.date == date) slot.copy(isDone = false) else slot
@@ -250,6 +257,10 @@ object TaskRepository {
         }
     }
 
+    /**
+     * Completa únicamente el slot específico que sonó (por su ID),
+     * sin marcar ni afectar los demás recordatorios infinitos del mismo día.
+     */
     fun completeReminderSlot(
         context: Context,
         taskId: Long,
@@ -282,10 +293,14 @@ object TaskRepository {
             if (updatedReminders.none { it.date == nextDate && it.time == matchingRule.time }) {
                 updatedReminders.add(ReminderSlot(date = nextDate, time = matchingRule.time))
             }
+            // Solo agregar a completedDates si ABSOLUTAMENTE TODAS las reglas de ese día ya están en completedDateTimes
             val allInfDoneForDate = infiniteRules
                 .filter { it.matchesDate(targetSlot.date) }
                 .all { updatedCompletedDateTimes.contains(Task.occurrenceKey(targetSlot.date, it.time)) }
-            if (allInfDoneForDate) {
+            val allNormalDoneForDate = updatedReminders
+                .filter { it.date == targetSlot.date }
+                .all { it.isDone }
+            if (allInfDoneForDate && allNormalDoneForDate) {
                 updatedCompletedDates = updatedCompletedDates + targetSlot.date
             }
         }
@@ -475,7 +490,6 @@ object TaskRepository {
                             )
                         }
                         put("repeatRules", rulesArr)
-                        // Mantenemos repeatRule con la primera por compatibilidad
                         put("repeatRule", rulesArr.getJSONObject(0))
                     }
                 }

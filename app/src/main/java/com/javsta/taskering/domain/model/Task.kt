@@ -101,6 +101,7 @@ data class Task(
     val completedDateTimes: Set<String> = emptySet(), // Formato: "YYYY-MM-DDTHH:mm"
     val repeatRule: RepeatRule? = null, // Compatibilidad con tareas antiguas
     val repeatRules: List<RepeatRule> = emptyList()
+    val notes: String = ""
 ) {
     val primaryDate: LocalDate
         get() = reminders.minByOrNull { it.date.atTime(it.time) }?.date ?: LocalDate.now()

@@ -107,8 +107,7 @@ data class AppStrings(
     val dateFormatDMY: String,
     val dateFormatYMD: String,
     val dateFormatMDY: String,
-    val notesPlaceholder: String,
-    val addAnotherButton: String
+    val notesPlaceholder: String
 )
 
 val SpanishStrings = AppStrings(
@@ -135,7 +134,7 @@ val SpanishStrings = AppStrings(
     applyButton = "Aplicar",
     repeatReminderButton = "Repetir recordatorio",
     addReminderButton = "Añadir",
-    addAnotherButton = "Añadir otro",
+    addAnotherButton = "Otra fecha",
     confirmedReminders = { count -> "Recordatorios confirmados ($count):" },
     andMoreReminders = { count -> "... y $count más" },
     removeDesc = "Quitar",
@@ -208,8 +207,7 @@ val SpanishStrings = AppStrings(
     dateFormatDMY = "29/12/2026 (Día/Mes/Año)",
     dateFormatYMD = "2026/12/29 (Año/Mes/Día)",
     dateFormatMDY = "12/29/2026 (Mes/Día/Año)",
-    notesPlaceholder = "Notas (opcional)",
-    addAnotherButton = "Otra fecha"
+    notesPlaceholder = "Notas (opcional)"
 )
 
 val EnglishStrings = AppStrings(
@@ -236,7 +234,7 @@ val EnglishStrings = AppStrings(
     applyButton = "Apply",
     repeatReminderButton = "Repeat reminder",
     addReminderButton = "Add",
-    addAnotherButton = "Add another",
+    addAnotherButton = "Another date",
     confirmedReminders = { count -> "Confirmed reminders ($count):" },
     andMoreReminders = { count -> "... and $count more" },
     removeDesc = "Remove",
@@ -309,8 +307,7 @@ val EnglishStrings = AppStrings(
     dateFormatDMY = "29/12/2026 (Day/Month/Year)",
     dateFormatYMD = "2026/12/29 (Year/Month/Day)",
     dateFormatMDY = "12/29/2026 (Month/Day/Year)",
-    notesPlaceholder = "Notes (optional)",
-    addAnotherButton = "Another date"
+    notesPlaceholder = "Notes (optional)"
 )
 
 val LocalStrings = staticCompositionLocalOf { SpanishStrings }

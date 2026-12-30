@@ -48,6 +48,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as JavaTextStyle
 import java.time.temporal.TemporalAdjusters
@@ -107,18 +108,16 @@ class TasksWidget : GlanceAppWidget() {
             val allTasks = TaskRepository.tasks.toList()
 
             val todayTasks = allTasks.filter { task ->
+                val rules = task.allInfiniteRules
                 task.reminders.any { it.date == today } ||
-                    (task.repeatRule?.isInfinite == true && (
-                        task.repeatRule.matchesDate(today) ||
-                            task.completedDates.contains(today)
-                        ))
+                    rules.any { it.matchesDate(today) } ||
+                    (rules.isNotEmpty() && task.completedDates.contains(today))
             }
 
             val futureTasks = if (showFuture) {
                 allTasks.filter { task ->
                     task.reminders.any { it.date.isAfter(today) } ||
-                        (task.repeatRule?.isInfinite == true &&
-                            task.repeatRule.nextDateAfter(today).isAfter(today))
+                        task.allInfiniteRules.any { it.nextDateAfter(today).isAfter(today) }
                 }
             } else {
                 emptyList()
@@ -131,7 +130,7 @@ class TasksWidget : GlanceAppWidget() {
             val isEnglish = when (languageMode) {
                 1 -> false // Español
                 2 -> true  // Inglés
-                else -> Locale.getDefault().language != "es" // Predeterminado del sistema
+                else -> Locale.getDefault().language != "es"
             }
 
             GlanceTheme {
@@ -351,13 +350,13 @@ private fun TasksWidgetContent(
                         }
                     } else {
                         items(futureTasks.take(5), itemId = { 1_000_000L + it.id }) { task ->
-                            val nextDate = if (task.repeatRule?.isInfinite == true) {
-                                task.repeatRule.nextDateAfter(today)
-                            } else {
-                                task.reminders
-                                    .filter { it.date.isAfter(today) }
-                                    .minOfOrNull { it.date } ?: today
-                            }
+                            val nextInfDate = task.allInfiniteRules
+                                .map { it.nextDateAfter(today) }
+                                .minOrNull()
+                            val nextFiniteDate = task.reminders
+                                .filter { it.date.isAfter(today) }
+                                .minOfOrNull { it.date }
+                            val nextDate = listOfNotNull(nextInfDate, nextFiniteDate).minOrNull() ?: today
                             val isFutureDone = isTaskDoneForDate(task, nextDate)
                             WidgetTaskRow(
                                 context = context,
@@ -404,35 +403,35 @@ private fun WidgetTaskRow(
     }
 
     val subText = if (isFuture) {
-        val nextSlot = task.reminders
-            .filter { it.date.isAfter(today) }
-            .minByOrNull { it.date.atTime(it.time) }
         val pattern = when (dateFormatMode) {
             1 -> "yyyy/MM/dd"
             2 -> "MM/dd/yyyy"
             else -> "dd/MM/yyyy"
         }
         val dateFormatter = DateTimeFormatter.ofPattern(pattern, locale)
-        when {
-            nextSlot != null -> "${nextSlot.date.format(dateFormatter)} · ${nextSlot.time.toString().take(5)}"
-            task.repeatRule?.isInfinite == true -> {
-                val nextDate = task.repeatRule.nextDateAfter(today)
-                "${nextDate.format(dateFormatter)} · ${task.repeatRule.time.toString().take(5)}"
-            }
-            else -> ""
+        val entries = mutableListOf<Pair<LocalDate, LocalTime>>()
+
+        task.allInfiniteRules.forEach { rule ->
+            entries.add(rule.nextDateAfter(today) to rule.time)
+        }
+        task.reminders.filter { it.date.isAfter(today) }.forEach { slot ->
+            entries.add(slot.date to slot.time)
+        }
+
+        val grouped = entries
+            .distinct()
+            .groupBy({ it.first }, { it.second })
+            .toSortedMap()
+
+        grouped.entries.take(2).joinToString(" | ") { (date, times) ->
+            val timesStr = times.sorted().joinToString(", ") { "%02d:%02d".format(it.hour, it.minute) }
+            "${date.format(dateFormatter)} $timesStr"
         }
     } else {
-        val todayTimes = task.reminders
-            .filter { it.date == today }
-            .sortedBy { it.time }
-            .map { it.time.toString().take(5) }
-            .toMutableList()
-        val rule = task.repeatRule
-        if (rule?.isInfinite == true && rule.matchesDate(today)) {
-            val ruleTime = rule.time.toString().take(5)
-            if (!todayTimes.contains(ruleTime)) todayTimes.add(ruleTime)
-        }
-        todayTimes.joinToString(" · ")
+        val times = mutableListOf<LocalTime>()
+        task.allInfiniteRules.filter { it.matchesDate(today) }.forEach { times.add(it.time) }
+        task.reminders.filter { it.date == today }.forEach { times.add(it.time) }
+        times.distinct().sorted().joinToString(", ") { "%02d:%02d".format(it.hour, it.minute) }
     }
 
     val toggleAction = actionRunCallback<ToggleTaskCompleteAction>(
@@ -519,22 +518,13 @@ private fun WidgetTaskRow(
 }
 
 private fun isTaskDoneForDate(task: Task, date: LocalDate): Boolean {
-    val rule = task.repeatRule
-    return if (rule?.isInfinite == true) {
-        val infiniteApplies = rule.matchesDate(date)
-        val dayNormalSlots = task.reminders.filter { slot ->
-            slot.date == date && !(infiniteApplies && slot.time == rule.time)
-        }
-        val normalDone = dayNormalSlots.isEmpty() || dayNormalSlots.all { it.isDone }
-        if (infiniteApplies) {
-            task.completedDates.contains(date) && normalDone
-        } else {
-            dayNormalSlots.isNotEmpty() && normalDone
-        }
-    } else {
-        val daySlots = task.reminders.filter { it.date == date }
-        daySlots.isNotEmpty() && daySlots.all { it.isDone }
+    val matchingRules = task.allInfiniteRules.filter { it.matchesDate(date) }
+    val infDone = matchingRules.all { task.isInfiniteDone(date, it.time) }
+    val dayNormalSlots = task.reminders.filter { slot ->
+        slot.date == date && matchingRules.none { it.time == slot.time }
     }
+    val normalDone = dayNormalSlots.all { it.isDone }
+    return (matchingRules.isNotEmpty() || dayNormalSlots.isNotEmpty()) && infDone && normalDone
 }
 
 class ToggleTaskCompleteAction : ActionCallback {

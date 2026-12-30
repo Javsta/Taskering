@@ -106,7 +106,9 @@ data class AppStrings(
     val dateFormatTitle: String,
     val dateFormatDMY: String,
     val dateFormatYMD: String,
-    val dateFormatMDY: String
+    val dateFormatMDY: String,
+    val notesPlaceholder: String,
+    val addAnotherButton: String
 )
 
 val SpanishStrings = AppStrings(
@@ -205,7 +207,9 @@ val SpanishStrings = AppStrings(
     dateFormatTitle = "Formato de fecha",
     dateFormatDMY = "29/12/2026 (Día/Mes/Año)",
     dateFormatYMD = "2026/12/29 (Año/Mes/Día)",
-    dateFormatMDY = "12/29/2026 (Mes/Día/Año)"
+    dateFormatMDY = "12/29/2026 (Mes/Día/Año)",
+    notesPlaceholder = "Notas (opcional)",
+    addAnotherButton = "Otra fecha"
 )
 
 val EnglishStrings = AppStrings(
@@ -304,7 +308,9 @@ val EnglishStrings = AppStrings(
     dateFormatTitle = "Date format",
     dateFormatDMY = "29/12/2026 (Day/Month/Year)",
     dateFormatYMD = "2026/12/29 (Year/Month/Day)",
-    dateFormatMDY = "12/29/2026 (Month/Day/Year)"
+    dateFormatMDY = "12/29/2026 (Month/Day/Year)",
+    notesPlaceholder = "Notes (optional)",
+    addAnotherButton = "Another date"
 )
 
 val LocalStrings = staticCompositionLocalOf { SpanishStrings }

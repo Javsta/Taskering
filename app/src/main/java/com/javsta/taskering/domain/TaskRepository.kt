@@ -95,29 +95,19 @@ object TaskRepository {
         if (idx == -1) return null
 
         val task = tasks[idx]
-        val rule = task.repeatRule
+        val infiniteRules = task.allInfiniteRules
+        val matchingRules = infiniteRules.filter { it.matchesDate(date) }
 
-        val updated = if (rule?.isInfinite == true) {
-            val dayNormalSlots = task.reminders.filter { slot ->
-                slot.date == date && !(slot.time == rule.time && rule.matchesDate(slot.date))
-            }
+        val updated = if (infiniteRules.isNotEmpty()) {
             val updatedReminders = task.reminders.map { slot ->
-                if (slot.date == date && !(slot.time == rule.time && rule.matchesDate(slot.date))) {
-                    slot.copy(isDone = true)
-                } else {
-                    slot
-                }
+                if (slot.date == date) slot.copy(isDone = true) else slot
             }
-            val hasPendingNormalToday = dayNormalSlots.any { !it.isDone }
-            val updatedCompletedDates = if (!hasPendingNormalToday && rule.matchesDate(date)) {
-                task.completedDates + date
-            } else {
-                task.completedDates
-            }
+            val newKeys = matchingRules.map { Task.occurrenceKey(date, it.time) }
             task.copy(
                 isCompleted = false,
                 reminders = updatedReminders,
-                completedDates = updatedCompletedDates
+                completedDateTimes = task.completedDateTimes + newKeys,
+                completedDates = if (matchingRules.isNotEmpty()) task.completedDates + date else task.completedDates
             )
         } else {
             val updatedReminders = task.reminders.map { slot ->
@@ -137,6 +127,10 @@ object TaskRepository {
         return updated
     }
 
+    /**
+     * Marca el siguiente recordatorio pendiente (por hora) para esa fecha.
+     * Si todos ya están cumplidos, los desmarca todos para permitir revertir.
+     */
     fun toggleTaskCompleteForDate(
         context: Context,
         taskId: Long,
@@ -147,74 +141,97 @@ object TaskRepository {
         if (idx == -1) return null
 
         val task = tasks[idx]
-        val rule = task.repeatRule
+        val infiniteRules = task.allInfiniteRules
+        val matchingRules = infiniteRules.filter { it.matchesDate(date) }
 
-        val updated = if (rule?.isInfinite == true) {
-            val isInfiniteToday = rule.matchesDate(date)
-            val isInfiniteDone = task.completedDates.contains(date)
-            val dayNormalSlots = task.reminders.filter { slot ->
-                slot.date == date && !(slot.time == rule.time && isInfiniteToday)
-            }
-            val hasPendingNormal = dayNormalSlots.any { !it.isDone }
+        data class DayItem(
+            val time: LocalTime,
+            val isInfinite: Boolean,
+            val rule: RepeatRule?,
+            val isDone: Boolean
+        )
 
-            if (hasPendingNormal) {
-                val updatedReminders = task.reminders.map { slot ->
-                    if (slot.date == date && !(slot.time == rule.time && isInfiniteToday)) {
-                        slot.copy(isDone = true)
-                    } else {
-                        slot
-                    }
-                }
-                task.copy(
-                    isCompleted = false,
-                    reminders = updatedReminders
+        val dayItems = mutableListOf<DayItem>()
+        matchingRules.forEach { rule ->
+            dayItems.add(
+                DayItem(
+                    time = rule.time,
+                    isInfinite = true,
+                    rule = rule,
+                    isDone = task.isInfiniteDone(date, rule.time)
                 )
-            } else {
-                val markInfiniteDone = !isInfiniteDone
-                val updatedReminders = task.reminders.map { slot ->
-                    if (slot.date == date && slot.time == rule.time && isInfiniteToday) {
-                        slot.copy(isDone = markInfiniteDone)
-                    } else {
-                        slot
-                    }
-                }.toMutableList()
-
-                val updatedCompletedDates = if (markInfiniteDone) {
-                    val nextDate = rule.nextDateAfter(date)
-                    if (updatedReminders.none { it.date == nextDate && it.time == rule.time }) {
-                        updatedReminders.add(ReminderSlot(date = nextDate, time = rule.time))
-                    }
-                    task.completedDates + date
-                } else {
-                    task.completedDates - date
-                }
-
-                task.copy(
-                    isCompleted = false,
-                    reminders = updatedReminders,
-                    completedDates = updatedCompletedDates
+            )
+        }
+        task.reminders.filter { it.date == date }.forEach { slot ->
+            val duplicatesInfinite = matchingRules.any { it.time == slot.time }
+            if (!duplicatesInfinite) {
+                dayItems.add(
+                    DayItem(
+                        time = slot.time,
+                        isInfinite = false,
+                        rule = null,
+                        isDone = slot.isDone
+                    )
                 )
             }
-        } else {
-            val daySlots = task.reminders.filter { it.date == date }
-            if (daySlots.isEmpty()) return toggleTaskComplete(context, taskId)
+        }
 
-            val markAsDone = !daySlots.all { it.isDone }
+        if (dayItems.isEmpty()) return toggleTaskComplete(context, taskId)
+
+        val sortedItems = dayItems.sortedBy { it.time }
+        val nextPending = sortedItems.firstOrNull { !it.isDone }
+
+        val updated = if (nextPending != null) {
             val updatedReminders = task.reminders.map { slot ->
-                if (slot.date == date) slot.copy(isDone = markAsDone) else slot
+                if (slot.date == date && slot.time == nextPending.time) {
+                    slot.copy(isDone = true)
+                } else {
+                    slot
+                }
+            }.toMutableList()
+
+            var updatedCompletedDateTimes = task.completedDateTimes
+            var updatedCompletedDates = task.completedDates
+
+            if (nextPending.isInfinite && nextPending.rule != null) {
+                val key = Task.occurrenceKey(date, nextPending.time)
+                updatedCompletedDateTimes = updatedCompletedDateTimes + key
+                val nextDate = nextPending.rule.nextDateAfter(date)
+                if (updatedReminders.none { it.date == nextDate && it.time == nextPending.time }) {
+                    updatedReminders.add(ReminderSlot(date = nextDate, time = nextPending.time))
+                }
             }
-            val updatedCompletedDates = if (markAsDone) {
-                task.completedDates + date
-            } else {
-                task.completedDates - date
+
+            val allDayNowDone = sortedItems.all { item ->
+                if (item.time == nextPending.time && item.isInfinite == nextPending.isInfinite) true else item.isDone
             }
-            val allDone = updatedReminders.isNotEmpty() && updatedReminders.all { it.isDone }
+            if (allDayNowDone) {
+                updatedCompletedDates = updatedCompletedDates + date
+            }
+
+            val allDoneOverall = infiniteRules.isEmpty() &&
+                updatedReminders.isNotEmpty() &&
+                updatedReminders.all { it.isDone }
 
             task.copy(
                 reminders = updatedReminders,
-                isCompleted = allDone,
-                completedDate = if (allDone) date else null,
-                completedDates = updatedCompletedDates
+                isCompleted = allDoneOverall,
+                completedDate = if (allDoneOverall) date else null,
+                completedDates = updatedCompletedDates,
+                completedDateTimes = updatedCompletedDateTimes
+            )
+        } else {
+            // Todos estaban cumplidos -> desmarcar todos los de ese día
+            val infiniteKeysForDate = matchingRules.map { Task.occurrenceKey(date, it.time) }.toSet()
+            val updatedReminders = task.reminders.map { slot ->
+                if (slot.date == date) slot.copy(isDone = false) else slot
+            }
+            task.copy(
+                reminders = updatedReminders,
+                isCompleted = false,
+                completedDate = null,
+                completedDates = task.completedDates - date,
+                completedDateTimes = task.completedDateTimes - infiniteKeysForDate
             )
         }
 
@@ -246,38 +263,45 @@ object TaskRepository {
         val task = tasks[index]
         val targetSlot = task.reminders.find { it.id == reminderId } ?: return
 
-        val rule = task.repeatRule
-        val isInfinite = rule?.isInfinite == true
-        val isTargetTheInfiniteSlot = isInfinite &&
-            rule != null &&
-            targetSlot.time == rule.time &&
-            rule.matchesDate(targetSlot.date)
+        val infiniteRules = task.allInfiniteRules
+        val matchingRule = infiniteRules.firstOrNull { rule ->
+            targetSlot.time == rule.time && rule.matchesDate(targetSlot.date)
+        }
 
         val updatedReminders = task.reminders.map { slot ->
             if (slot.id == reminderId) slot.copy(isDone = true) else slot
         }.toMutableList()
 
-        val updatedCompletedDates = if (isTargetTheInfiniteSlot) {
-            val nextDate = rule!!.nextDateAfter(targetSlot.date)
-            if (updatedReminders.none { it.date == nextDate && it.time == rule.time }) {
-                updatedReminders.add(ReminderSlot(date = nextDate, time = rule.time))
+        var updatedCompletedDateTimes = task.completedDateTimes
+        var updatedCompletedDates = task.completedDates
+
+        if (matchingRule != null) {
+            val key = Task.occurrenceKey(targetSlot.date, targetSlot.time)
+            updatedCompletedDateTimes = updatedCompletedDateTimes + key
+            val nextDate = matchingRule.nextDateAfter(targetSlot.date)
+            if (updatedReminders.none { it.date == nextDate && it.time == matchingRule.time }) {
+                updatedReminders.add(ReminderSlot(date = nextDate, time = matchingRule.time))
             }
-            task.completedDates + targetSlot.date
-        } else {
-            task.completedDates
+            val allInfDoneForDate = infiniteRules
+                .filter { it.matchesDate(targetSlot.date) }
+                .all { updatedCompletedDateTimes.contains(Task.occurrenceKey(targetSlot.date, it.time)) }
+            if (allInfDoneForDate) {
+                updatedCompletedDates = updatedCompletedDates + targetSlot.date
+            }
         }
 
-        val allDone = !isInfinite && updatedReminders.isNotEmpty() && updatedReminders.all { it.isDone }
+        val allDone = infiniteRules.isEmpty() && updatedReminders.isNotEmpty() && updatedReminders.all { it.isDone }
         val updatedTask = task.copy(
             reminders = updatedReminders,
             isCompleted = allDone,
             completedDate = if (allDone) LocalDate.now() else task.completedDate,
-            completedDates = updatedCompletedDates
+            completedDates = updatedCompletedDates,
+            completedDateTimes = updatedCompletedDateTimes
         )
         tasks[index] = updatedTask
         saveToDiskAsync(context.applicationContext)
 
-        if (isInfinite) {
+        if (infiniteRules.isNotEmpty()) {
             AlarmScheduler.scheduleTaskAlarms(context.applicationContext, updatedTask, soundUriString)
         } else if (allDone) {
             AlarmScheduler.cancelTaskAlarms(context.applicationContext, updatedTask)
@@ -296,13 +320,19 @@ object TaskRepository {
         if (index == -1) return
 
         val task = tasks[index]
-        val rule = task.repeatRule ?: return
-        if (!rule.isInfinite) return
+        val rules = task.allInfiniteRules
+        if (rules.isEmpty()) return
 
-        val nextDate = rule.nextDateAfter(triggeredDate)
         val updatedReminders = task.reminders.toMutableList()
-        if (updatedReminders.none { it.date == nextDate && it.time == rule.time }) {
-            updatedReminders.add(ReminderSlot(date = nextDate, time = rule.time))
+        var addedAny = false
+        for (rule in rules) {
+            val nextDate = rule.nextDateAfter(triggeredDate)
+            if (updatedReminders.none { it.date == nextDate && it.time == rule.time }) {
+                updatedReminders.add(ReminderSlot(date = nextDate, time = rule.time))
+                addedAny = true
+            }
+        }
+        if (addedAny) {
             val updatedTask = task.copy(reminders = updatedReminders)
             tasks[index] = updatedTask
             saveToDiskAsync(context.applicationContext)
@@ -318,31 +348,42 @@ object TaskRepository {
 
         while (iterator.hasNext()) {
             val task = iterator.next()
-            val rule = task.repeatRule
+            val rules = task.allInfiniteRules
 
-            if (rule != null && rule.isInfinite) {
+            if (rules.isNotEmpty()) {
                 val validCompletedDates = task.completedDates.filterNot { it.isBefore(weekStart) }.toSet()
+                val validCompletedDateTimes = task.completedDateTimes.filter { key ->
+                    runCatching { !LocalDate.parse(key.substringBefore("T")).isBefore(weekStart) }.getOrDefault(true)
+                }.toSet()
+
                 val keptReminders = task.reminders
                     .filter { !it.date.isBefore(weekStart) }
                     .toMutableList()
 
-                val nextUpcoming = if (rule.matchesDate(today)) today else rule.nextDateAfter(today.minusDays(1))
-                if (keptReminders.none { it.date == nextUpcoming && it.time == rule.time }) {
-                    keptReminders.add(ReminderSlot(date = nextUpcoming, time = rule.time))
+                var addedUpcoming = false
+                for (rule in rules) {
+                    val nextUpcoming = if (rule.matchesDate(today)) today else rule.nextDateAfter(today.minusDays(1))
+                    if (keptReminders.none { it.date == nextUpcoming && it.time == rule.time }) {
+                        keptReminders.add(ReminderSlot(date = nextUpcoming, time = rule.time))
+                        addedUpcoming = true
+                    }
                 }
 
                 val wasCompletedBeforeWeek = task.isCompleted &&
                     (task.completedDate == null || task.completedDate.isBefore(weekStart))
 
                 if (wasCompletedBeforeWeek ||
+                    addedUpcoming ||
                     keptReminders.size != task.reminders.size ||
-                    validCompletedDates.size != task.completedDates.size
+                    validCompletedDates.size != task.completedDates.size ||
+                    validCompletedDateTimes.size != task.completedDateTimes.size
                 ) {
                     val refreshed = task.copy(
                         reminders = keptReminders,
                         isCompleted = if (wasCompletedBeforeWeek) false else task.isCompleted,
                         completedDate = if (wasCompletedBeforeWeek) null else task.completedDate,
-                        completedDates = validCompletedDates
+                        completedDates = validCompletedDates,
+                        completedDateTimes = validCompletedDateTimes
                     )
                     iterator.set(refreshed)
                     AlarmScheduler.scheduleTaskAlarms(context.applicationContext, refreshed, soundUriString)
@@ -403,6 +444,11 @@ object TaskRepository {
                         completedDatesArr.put(d.toString())
                     }
                     put("completedDates", completedDatesArr)
+                    val completedDateTimesArr = JSONArray()
+                    for (dt in task.completedDateTimes) {
+                        completedDateTimesArr.put(dt)
+                    }
+                    put("completedDateTimes", completedDateTimesArr)
                     val remindersArr = JSONArray()
                     for (slot in task.reminders) {
                         remindersArr.put(
@@ -415,16 +461,22 @@ object TaskRepository {
                         )
                     }
                     put("reminders", remindersArr)
-                    task.repeatRule?.let { rule ->
-                        put(
-                            "repeatRule",
-                            JSONObject().apply {
-                                put("frequency", rule.frequency.name)
-                                put("baseDate", rule.baseDate.toString())
-                                put("time", rule.time.toString())
-                                put("isInfinite", rule.isInfinite)
-                            }
-                        )
+                    val rulesList = task.allInfiniteRules
+                    if (rulesList.isNotEmpty()) {
+                        val rulesArr = JSONArray()
+                        for (rule in rulesList) {
+                            rulesArr.put(
+                                JSONObject().apply {
+                                    put("frequency", rule.frequency.name)
+                                    put("baseDate", rule.baseDate.toString())
+                                    put("time", rule.time.toString())
+                                    put("isInfinite", rule.isInfinite)
+                                }
+                            )
+                        }
+                        put("repeatRules", rulesArr)
+                        // Mantenemos repeatRule con la primera por compatibilidad
+                        put("repeatRule", rulesArr.getJSONObject(0))
                     }
                 }
                 jsonArray.put(taskObj)
@@ -433,8 +485,8 @@ object TaskRepository {
                 .edit()
                 .putString(KEY_TASKS, jsonArray.toString())
                 .commit()
-            
-                com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
+
+            com.javsta.taskering.widget.requestTasksWidgetUpdate(context)
         }
     }
 
@@ -467,17 +519,42 @@ object TaskRepository {
                         completedDatesSet.add(LocalDate.parse(completedDatesArr.getString(k)))
                     }
                 }
-                val ruleObj = obj.optJSONObject("repeatRule")
-                val repeatRule = if (ruleObj != null) {
-                    RepeatRule(
-                        frequency = RepeatFrequency.valueOf(ruleObj.getString("frequency")),
-                        baseDate = LocalDate.parse(ruleObj.getString("baseDate")),
-                        time = LocalTime.parse(ruleObj.getString("time")),
-                        isInfinite = ruleObj.optBoolean("isInfinite", true)
-                    )
-                } else {
-                    null
+                val completedDateTimesSet = mutableSetOf<String>()
+                val completedDateTimesArr = obj.optJSONArray("completedDateTimes")
+                if (completedDateTimesArr != null) {
+                    for (k in 0 until completedDateTimesArr.length()) {
+                        completedDateTimesSet.add(completedDateTimesArr.getString(k))
+                    }
                 }
+
+                val repeatRulesList = mutableListOf<RepeatRule>()
+                val rulesArr = obj.optJSONArray("repeatRules")
+                if (rulesArr != null) {
+                    for (r in 0 until rulesArr.length()) {
+                        val ruleObj = rulesArr.getJSONObject(r)
+                        repeatRulesList.add(
+                            RepeatRule(
+                                frequency = RepeatFrequency.valueOf(ruleObj.getString("frequency")),
+                                baseDate = LocalDate.parse(ruleObj.getString("baseDate")),
+                                time = LocalTime.parse(ruleObj.getString("time")),
+                                isInfinite = ruleObj.optBoolean("isInfinite", true)
+                            )
+                        )
+                    }
+                } else {
+                    val ruleObj = obj.optJSONObject("repeatRule")
+                    if (ruleObj != null) {
+                        repeatRulesList.add(
+                            RepeatRule(
+                                frequency = RepeatFrequency.valueOf(ruleObj.getString("frequency")),
+                                baseDate = LocalDate.parse(ruleObj.getString("baseDate")),
+                                time = LocalTime.parse(ruleObj.getString("time")),
+                                isInfinite = ruleObj.optBoolean("isInfinite", true)
+                            )
+                        )
+                    }
+                }
+
                 loaded.add(
                     Task(
                         id = obj.getLong("id"),
@@ -487,7 +564,9 @@ object TaskRepository {
                         isImportant = obj.optBoolean("isImportant", false),
                         completedDate = if (completedDateStr.isNotEmpty()) LocalDate.parse(completedDateStr) else null,
                         completedDates = completedDatesSet,
-                        repeatRule = repeatRule
+                        completedDateTimes = completedDateTimesSet,
+                        repeatRule = repeatRulesList.firstOrNull(),
+                        repeatRules = repeatRulesList
                     )
                 )
             }

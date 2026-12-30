@@ -283,6 +283,15 @@ fun TasksScreen(
                                         }
                                     }
                                 },
+                                onCompleteAllSwipe = {
+                                    val updated = TaskRepository.completeTaskForDate(context, task.id, selectedDate)
+                                    if (updated != null) {
+                                        AlarmScheduler.cancelTaskAlarms(context, task)
+                                        if (!updated.isCompleted) {
+                                            AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
+                                        }
+                                    }
+                                },
                                 onImportantToggle = {
                                     TaskRepository.toggleTaskImportant(context, task.id)
                                 },
@@ -329,6 +338,26 @@ fun TasksScreen(
                                     val nextFutureDate = listOfNotNull(nextInfiniteDate, nextFiniteDate).minOrNull()
                                     val updated = if (nextFutureDate != null) {
                                         TaskRepository.toggleTaskCompleteForDate(context, task.id, nextFutureDate)
+                                    } else {
+                                        TaskRepository.toggleTaskComplete(context, task.id)
+                                    }
+                                    if (updated != null) {
+                                        AlarmScheduler.cancelTaskAlarms(context, task)
+                                        if (!updated.isCompleted) {
+                                            AlarmScheduler.scheduleTaskAlarms(context, updated, soundUriString, strings.isEnglish)
+                                        }
+                                    }
+                                },
+                                onCompleteAllSwipe = {
+                                    val nextInfiniteDate = task.allInfiniteRules
+                                        .map { it.nextDateAfter(selectedDate) }
+                                        .minOrNull()
+                                    val nextFiniteDate = task.reminders
+                                        .filter { it.date.isAfter(selectedDate) }
+                                        .minOfOrNull { it.date }
+                                    val nextFutureDate = listOfNotNull(nextInfiniteDate, nextFiniteDate).minOrNull()
+                                    val updated = if (nextFutureDate != null) {
+                                        TaskRepository.completeTaskForDate(context, task.id, nextFutureDate)
                                     } else {
                                         TaskRepository.toggleTaskComplete(context, task.id)
                                     }
@@ -606,6 +635,7 @@ fun TaskSwipeRow(
     onlyFutureAfter: LocalDate? = null,
     dateFormatMode: Int = 0,
     onCompleteToggle: () -> Unit,
+    onCompleteAllSwipe: () -> Unit,
     onImportantToggle: () -> Unit,
     onEditRequest: () -> Unit,
     onDeleteRequest: () -> Unit
@@ -625,7 +655,7 @@ fun TaskSwipeRow(
     }
 
     val pageBgColor = MaterialTheme.colorScheme.background
-    val importantRed = Color(0xFFE53935)
+    val importantOrange = Color(0xFFEF6C00)
     val deleteRed = Color(0xFFD32F2F)
     val editBlue = Color(0xFF1976D2)
     val completeGreen = Color(0xFF4CAF50)
@@ -685,28 +715,30 @@ fun TaskSwipeRow(
 
     val infId = "inf_symbol"
     val infDoneId = "inf_symbol_done"
-    val allInlineContent = remember(doneSlotColor, importantRed) {
+    val allInlineContent = remember(doneSlotColor, Color(0xFFE53935)) {
         mapOf(
             infId to InlineTextContent(
                 Placeholder(
-                    width = 14.sp,
-                    height = 14.sp,
+                    width = 16.sp,
+                    height = 16.sp,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                 )
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Text(
                         text = "∞",
-                        color = importantRed,
+                        color = Color(0xFFE53935),
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        fontSize = 14.sp,
+                        lineHeight = 14.sp,
+                        softWrap = false
                     )
                 }
             },
             infDoneId to InlineTextContent(
                 Placeholder(
-                    width = 14.sp,
-                    height = 14.sp,
+                    width = 16.sp,
+                    height = 16.sp,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                 )
             ) {
@@ -715,61 +747,124 @@ fun TaskSwipeRow(
                         text = "∞",
                         color = doneSlotColor,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        fontSize = 14.sp,
+                        lineHeight = 14.sp,
+                        softWrap = false
                     )
                 }
             }
         )
     }
 
+    val actionButtonWidth = 62.dp
+    val totalActionsWidthPx = with(density) { (actionButtonWidth * 3).toPx() }
+    val completeThresholdPx = with(density) { 80.dp.toPx() }
+    val maxDragRightPx = with(density) { 120.dp.toPx() }
+
     val offsetX = remember { Animatable(0f) }
     var lastHapticZone by remember { mutableIntStateOf(0) }
 
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
     ) {
-        val rowWidthPx = constraints.maxWidth.toFloat()
-        val editThresholdPx = with(density) { 64.dp.toPx() }
-        val deleteThresholdPx = rowWidthPx * 0.80f
-        val importantThresholdPx = with(density) { 72.dp.toPx() }
-        val maxDragRightPx = rowWidthPx * 0.95f
-        val maxDragLeftPx = with(density) { 120.dp.toPx() }
-
         val currentOffset = offsetX.value
-        val isSwipingRight = currentOffset > 0f
-        val isDeleteZone = currentOffset >= deleteThresholdPx
 
-        val swipeBgColor by animateColorAsState(
-            targetValue = when {
-                isDeleteZone -> deleteRed
-                isSwipingRight -> editBlue
-                else -> importantRed
-            },
-            animationSpec = tween(durationMillis = 160),
-            label = "swipeBgColor"
-        )
-
-        if (currentOffset != 0f) {
-            val icon = when {
-                isDeleteZone -> Icons.Default.Delete
-                isSwipingRight -> Icons.Default.Edit
-                else -> Icons.Default.Flag
-            }
+        // Fondo verde con palomita blanca al deslizar de izquierda a derecha
+        if (currentOffset > 0f) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(swipeBgColor)
-                    .padding(horizontal = 18.dp),
-                contentAlignment = if (isSwipingRight) Alignment.CenterStart else Alignment.CenterEnd
+                    .background(completeGreen)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
                 Icon(
-                    imageVector = icon,
-                    contentDescription = null,
+                    imageVector = Icons.Default.Check,
+                    contentDescription = strings.completeDesc,
                     tint = Color.White,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(26.dp)
                 )
+            }
+        }
+
+        // Tira de 3 botones al deslizar de derecha a izquierda
+        if (currentOffset < 0f) {
+            Row(
+                modifier = Modifier
+                    .matchParentSize(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                // 1. Botón Importante (anaranjado)
+                Box(
+                    modifier = Modifier
+                        .width(actionButtonWidth)
+                        .fillMaxHeight()
+                        .background(importantOrange)
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onImportantToggle()
+                            scope.launch {
+                                offsetX.animateTo(0f, animationSpec = tween(durationMillis = 180))
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Flag,
+                        contentDescription = strings.importantTaskDesc,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                // 2. Botón Editar (azul)
+                Box(
+                    modifier = Modifier
+                        .width(actionButtonWidth)
+                        .fillMaxHeight()
+                        .background(editBlue)
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scope.launch {
+                                offsetX.animateTo(0f, animationSpec = tween(durationMillis = 180))
+                            }
+                            onEditRequest()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                // 3. Botón Eliminar (rojo, esquinas derechas redondeadas igual que la tarjeta)
+                Box(
+                    modifier = Modifier
+                        .width(actionButtonWidth)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp))
+                        .background(deleteRed)
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch {
+                                offsetX.animateTo(0f, animationSpec = tween(durationMillis = 180))
+                            }
+                            onDeleteRequest()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
 
@@ -777,17 +872,16 @@ fun TaskSwipeRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
-                .pointerInput(task.id, rowWidthPx) {
+                .pointerInput(task.id, totalActionsWidthPx) {
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { _, dragAmount ->
                             scope.launch {
-                                val next = (offsetX.value + dragAmount).coerceIn(-maxDragLeftPx, maxDragRightPx)
+                                val next = (offsetX.value + dragAmount).coerceIn(-totalActionsWidthPx, maxDragRightPx)
                                 offsetX.snapTo(next)
 
                                 val currentZone = when {
-                                    next >= deleteThresholdPx -> 2
-                                    next >= editThresholdPx -> 1
-                                    next <= -importantThresholdPx -> -1
+                                    next >= completeThresholdPx -> 1
+                                    next <= -totalActionsWidthPx * 0.5f -> -1
                                     else -> 0
                                 }
                                 if (currentZone != 0 && currentZone != lastHapticZone) {
@@ -798,19 +892,30 @@ fun TaskSwipeRow(
                         },
                         onDragEnd = {
                             scope.launch {
-                                when {
-                                    offsetX.value >= deleteThresholdPx -> onDeleteRequest()
-                                    offsetX.value >= editThresholdPx -> onEditRequest()
-                                    offsetX.value <= -importantThresholdPx -> onImportantToggle()
-                                }
                                 lastHapticZone = 0
-                                offsetX.animateTo(0f, animationSpec = tween(durationMillis = 180))
+                                when {
+                                    offsetX.value >= completeThresholdPx -> {
+                                        onCompleteAllSwipe()
+                                        offsetX.animateTo(0f, animationSpec = tween(durationMillis = 180))
+                                    }
+                                    offsetX.value <= -totalActionsWidthPx * 0.35f -> {
+                                        // Se queda abierta mostrando los 3 botones
+                                        offsetX.animateTo(-totalActionsWidthPx, animationSpec = tween(durationMillis = 180))
+                                    }
+                                    else -> {
+                                        offsetX.animateTo(0f, animationSpec = tween(durationMillis = 180))
+                                    }
+                                }
                             }
                         },
                         onDragCancel = {
                             scope.launch {
                                 lastHapticZone = 0
-                                offsetX.animateTo(0f, animationSpec = tween(durationMillis = 180))
+                                if (offsetX.value <= -totalActionsWidthPx * 0.35f) {
+                                    offsetX.animateTo(-totalActionsWidthPx, animationSpec = tween(durationMillis = 180))
+                                } else {
+                                    offsetX.animateTo(0f, animationSpec = tween(durationMillis = 180))
+                                }
                             }
                         }
                     )
@@ -1006,7 +1111,7 @@ fun TaskSwipeRow(
                     Icon(
                         imageVector = Icons.Default.Flag,
                         contentDescription = strings.importantTaskDesc,
-                        tint = importantRed,
+                        tint = importantOrange,
                         modifier = Modifier.size(22.dp)
                     )
                 }

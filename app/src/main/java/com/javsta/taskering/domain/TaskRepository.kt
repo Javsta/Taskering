@@ -472,6 +472,7 @@ object TaskRepository {
                                 put("date", slot.date.toString())
                                 put("time", slot.time.toString())
                                 put("isDone", slot.isDone)
+                                put("notes", task.notes)
                             }
                         )
                     }
@@ -580,7 +581,8 @@ object TaskRepository {
                         completedDates = completedDatesSet,
                         completedDateTimes = completedDateTimesSet,
                         repeatRule = repeatRulesList.firstOrNull(),
-                        repeatRules = repeatRulesList
+                        repeatRules = repeatRulesList,
+                        notes = obj.optString("notes", "")
                     )
                 )
             }

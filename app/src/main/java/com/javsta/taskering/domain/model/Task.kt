@@ -98,8 +98,27 @@ data class Task(
     val isImportant: Boolean = false,
     val completedDate: LocalDate? = null,
     val completedDates: Set<LocalDate> = emptySet(),
-    val repeatRule: RepeatRule? = null
+    val completedDateTimes: Set<String> = emptySet(), // Formato: "YYYY-MM-DDTHH:mm"
+    val repeatRule: RepeatRule? = null, // Compatibilidad con tareas antiguas
+    val repeatRules: List<RepeatRule> = emptyList()
 ) {
     val primaryDate: LocalDate
         get() = reminders.minByOrNull { it.date.atTime(it.time) }?.date ?: LocalDate.now()
+
+    /** Devuelve todas las reglas infinitas activas sin duplicados. */
+    val allInfiniteRules: List<RepeatRule>
+        get() = (repeatRules + listOfNotNull(repeatRule))
+            .filter { it.isInfinite }
+            .distinctBy { Triple(it.frequency, it.baseDate, it.time) }
+
+    fun isInfiniteDone(date: LocalDate, time: LocalTime): Boolean {
+        val key = occurrenceKey(date, time)
+        return completedDateTimes.contains(key) ||
+            (completedDateTimes.isEmpty() && completedDates.contains(date))
+    }
+
+    companion object {
+        fun occurrenceKey(date: LocalDate, time: LocalTime): String =
+            "${date}T%02d:%02d".format(time.hour, time.minute)
+    }
 }

@@ -423,7 +423,7 @@ private fun WidgetTaskRow(
             .groupBy({ it.first }, { it.second })
             .toSortedMap()
 
-        grouped.entries.take(2).joinToString(" | ") { (date, times) ->
+        grouped.entries.take(1).joinToString(" | ") { (date, times) ->
             val timesStr = times.sorted().joinToString(", ") { "%02d:%02d".format(it.hour, it.minute) }
             "${date.format(dateFormatter)} $timesStr"
         }

@@ -451,6 +451,7 @@ object TaskRepository {
                 val taskObj = JSONObject().apply {
                     put("id", task.id)
                     put("title", task.title)
+                    put("notes", task.notes)
                     put("isCompleted", task.isCompleted)
                     put("isImportant", task.isImportant)
                     put("completedDate", task.completedDate?.toString() ?: "")
@@ -574,6 +575,7 @@ object TaskRepository {
                     Task(
                         id = obj.getLong("id"),
                         title = obj.getString("title"),
+                        notes = obj.optString("notes", ""),
                         reminders = slots,
                         isCompleted = obj.optBoolean("isCompleted", false),
                         isImportant = obj.optBoolean("isImportant", false),

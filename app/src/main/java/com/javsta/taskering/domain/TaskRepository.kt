@@ -583,8 +583,7 @@ object TaskRepository {
                         completedDates = completedDatesSet,
                         completedDateTimes = completedDateTimesSet,
                         repeatRule = repeatRulesList.firstOrNull(),
-                        repeatRules = repeatRulesList,
-                        notes = obj.optString("notes", "")
+                        repeatRules = repeatRulesList
                     )
                 )
             }
